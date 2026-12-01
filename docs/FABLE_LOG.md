@@ -1858,3 +1858,22 @@ Apply, stay on the home screen 30 s, and send the log too.
 Install 0.16.0 from the release, turn on the clock's date, and use the calendar and a video wallpaper for a day with the
 debug log on. Then send the log (the "Frames:" lines and "Calendar:" lines), a screenshot of the calendar on each size
 (compact, half sheet, full), and your answers to the questions above.
+
+## Session 2026-12-01: an outside review of the code
+
+Med pasted a review of the code by another assistant and asked to do what is true in it. The branch
+`claude/affectionate-sagan-u5it39` was restarted from main (0.16.0; PR #2 had merged on 2026-11-24). Every claim was
+checked against the code; D216 has the verdict for each.
+
+**Done (0.16.1, not published):** `JsonStore.flush()` from the home screen's and Settings' `onStop`, off the main
+thread, with serialized writes and three JVM tests; `RECEIVER_NOT_EXPORTED` on the five receivers without it; a
+"Start: data ready on the main thread …" log line per start (each file's size and read time); modlint in CI; four dead
+hidden settings removed; the type check's baseline rule written down (`tools/typecheck/README.md`). The local check
+needed `fetch.sh` again for the Media3 jars (Google's Maven was reachable from this session).
+
+**Not done, with reasons in D216:** the LauncherSettings and HomeController splits, androidTest, a schema version, a
+written chain of look overrides. Deferred by Med: keystore and update checksums.
+
+**Exact next step:** read the "Start: data ready on the main thread" line in Med's next log. If the launcher's data
+takes more than about 50 ms there, read the six files in parallel before building the stores (no store may start from
+an empty document: a write before its file is read would lose data).

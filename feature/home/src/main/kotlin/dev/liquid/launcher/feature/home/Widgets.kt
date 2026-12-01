@@ -457,7 +457,7 @@ internal fun BatteryWidget(color: Color, shadow: Shadow?, look: WidgetLook = Wid
             override fun onReceive(c: Context, intent: Intent) = read(intent)
         }
         // A sticky broadcast: registering returns the current state at once.
-        read(context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
+        read(context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_NOT_EXPORTED))
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
     val shown by animateFloatAsState(if (level < 0) 0f else level / 100f, spring(dampingRatio = 0.9f, stiffness = MotionScale.stiffness(120f)), label = "battery")

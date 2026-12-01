@@ -124,7 +124,7 @@ internal fun VideoWallpaperLayer(
             addAction(Intent.ACTION_BATTERY_CHANGED)
         }
         // The battery broadcast is sticky: the state comes at once.
-        context.registerReceiver(receiver, filter)?.let { receiver.onReceive(context, it) }
+        context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)?.let { receiver.onReceive(context, it) }
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
     val covered = controller.drawer.value > 0.98f || controller.searchAmount > 0.98f

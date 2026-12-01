@@ -14,7 +14,11 @@ tools/typecheck/ut.sh SettingsMapTest ThemeStoreTest   # only these tests
 ```
 
 - `baseline.txt` holds the 14 errors that are gaps of the desktop APIs (dynamic colour schemes, a few Android-only
-  overloads), not bugs. `tc.sh baseline` records a new baseline; do that only when the known gaps change.
+  overloads), not bugs. `tc.sh baseline` records a new baseline; do that only when the known gaps change. It stays at
+  those 14 (D216): an Android-only API the check cannot see gets a stub in `stubs/` (never a shim in the app's code,
+  never a new baseline line), so a new error is always a real one.
+- Errors in files that use Media3 (video wallpapers) mean `lib/` lacks its jars: run `fetch.sh` again (it takes
+  them from Google's Maven).
 - `modlint.py` (run by `tc.sh`) checks module boundaries, which a one-pass compile cannot see.
 - `gen_r.sh` regenerates `stubs/RStub.kt` when drawables are added to core/designsystem.
 - A clean result here is not a build: resources, manifests, AGP and Android-only APIs are only checked by CI.

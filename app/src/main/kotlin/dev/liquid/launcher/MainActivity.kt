@@ -436,6 +436,9 @@ class MainActivity : ComponentActivity() {
         // screen is away, a moment after an app took over, so it is ready (and never seen happening) when you come back.
         // Off the main thread (the redirect shares it), as the change at screen off.
         val app = application as LauncherApp
+        // 0.16.1: a change still waiting to be written (a moved icon, a tag, the apps' use) is written now, off the main
+        // thread: Android can end the launcher in the background before its short wait is over.
+        app.appScope.launch(kotlinx.coroutines.Dispatchers.IO) { app.data.flush() }
         app.appScope.launch(kotlinx.coroutines.Dispatchers.Default) {
             kotlinx.coroutines.delay(AWAY_ROTATION_DELAY_MS)
             if (resumed) return@launch

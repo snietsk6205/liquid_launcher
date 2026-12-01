@@ -54,6 +54,14 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        // 0.16.1: changes made here to the launcher's files (layouts, tags, wallpapers) are written now, off the main
+        // thread: Android can end the process in the background before their short wait is over.
+        val data = dev.liquid.launcher.core.data.LauncherData.get(applicationContext)
+        Thread({ data.flush() }, "settings-flush").start()
+    }
+
     companion object {
         const val EXTRA_SCREEN = "screen"
         const val SCREEN_SETUP = "setup"

@@ -102,6 +102,11 @@ jobs:
       - name: Bundle the changelog in the app
         run: mkdir -p app/src/main/assets && cp CHANGELOG.md app/src/main/assets/CHANGELOG.md
 
+      # 0.16.1: the module lint the local type check relies on, here too. Gradle stops a module importing one it does not
+      # depend on; this also holds the core modules to the few Compose parts they may use. About a second.
+      - name: Module boundaries
+        run: python3 tools/typecheck/modlint.py
+
       - name: Unit tests and release APK
         run: >
           ./gradlew --quiet --console=plain --continue

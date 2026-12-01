@@ -98,7 +98,7 @@ internal fun rememberBattery(on: Boolean): Pair<Int, Boolean>? {
         val receiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: android.content.Context, intent: android.content.Intent) = read(intent)
         }
-        read(context.registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)))
+        read(context.registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED), android.content.Context.RECEIVER_NOT_EXPORTED))
         onDispose { runCatching { context.unregisterReceiver(receiver) } }
     }
     return state.value
