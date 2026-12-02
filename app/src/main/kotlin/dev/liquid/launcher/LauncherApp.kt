@@ -73,8 +73,17 @@ class LauncherApp : Application() {
         SettingsPreviews.provider = { sectionId -> HomeSectionPreview(sectionId) }
         SettingsPreviews.themeLab = { onBack -> dev.liquid.launcher.feature.home.ThemeLab(onBack) }
 
+        // 0.16.1: what the start costs on the main thread (it is shared with the redirect), measured before anything
+        // is moved off it: one line per start in the debug log.
+        val dataStart = android.os.SystemClock.uptimeMillis()
         wallpaper = WallpaperStore.get(this)
+        val wallpaperReady = android.os.SystemClock.uptimeMillis()
         data = LauncherData.get(this)
+        DebugLog.event(
+            "Start",
+            "data ready on the main thread: wallpaper store ${wallpaperReady - dataStart} ms, launcher data " +
+                "${android.os.SystemClock.uptimeMillis() - wallpaperReady} ms (files: ${data.loadReport()})",
+        )
         // 0.11.2: a board photo whose camera answer never came (the launcher was restarted meanwhile) is saved now.
         appScope.launch {
             dev.liquid.launcher.core.data.BoardPhotos.sweep(this@LauncherApp, settings)?.let { module ->
@@ -124,7 +133,7 @@ class LauncherApp : Application() {
                 }
             }
         }
-        registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF))
+        registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF), android.content.Context.RECEIVER_NOT_EXPORTED)
         // 0.16.0 (D205): Island's or Insular's work profile paused, back or unlocked: folders of it are read again.
         val profile = object : android.content.BroadcastReceiver() {
             override fun onReceive(context: android.content.Context, intent: android.content.Intent) {
@@ -142,6 +151,7 @@ class LauncherApp : Application() {
                 addAction(android.content.Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
                 addAction(android.content.Intent.ACTION_MANAGED_PROFILE_UNLOCKED)
             },
+            android.content.Context.RECEIVER_NOT_EXPORTED,
         )
     }
 

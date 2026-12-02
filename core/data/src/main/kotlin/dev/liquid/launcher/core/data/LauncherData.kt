@@ -66,17 +66,34 @@ class LauncherData private constructor(private val context: Context) {
     private val metaStore = JsonStore(
         File(dir, "apps.json"), MapSerializer(String.serializer(), AppMeta.serializer()), emptyMap(), scope,
     )
-    val usage = UsageStore(
-        JsonStore(File(dir, "usage.json"), MapSerializer(String.serializer(), Usage.serializer()), emptyMap(), scope, 2000),
-    )
+    private val usageStore = JsonStore(File(dir, "usage.json"), MapSerializer(String.serializer(), Usage.serializer()), emptyMap(), scope, 2000)
+    val usage = UsageStore(usageStore)
     val apps = AppsRepository(context, metaStore, usage, scope)
-    val layout = LayoutRepository(JsonStore(File(dir, "layout.json"), HomeLayout.serializer(), HomeLayout(), scope))
+    private val layoutStore = JsonStore(File(dir, "layout.json"), HomeLayout.serializer(), HomeLayout(), scope)
+    val layout = LayoutRepository(layoutStore)
     private val organisationStore = JsonStore(File(dir, "organisation.json"), Organisation.serializer(), Organisation(), scope)
     val organisation = OrganisationRepository(organisationStore)
     private val layoutsStore = JsonStore(File(dir, "layouts.json"), LayoutsState.serializer(), LayoutsState(), scope)
     val layouts = LayoutsRepository(layoutsStore, layout, settings, File(context.filesDir, "layouts"))
     private val wallpapersStore = JsonStore(File(dir, "wallpapers.json"), WallpaperLibraryState.serializer(), WallpaperLibraryState(), scope)
     val wallpapers = WallpaperLibrary(context, wallpapersStore, File(context.filesDir, "wallpaper/library"), File(context.cacheDir, "wallpaper-thumbs"))
+
+    /** The six data files, by name: written at once by [flush], timed at start by [loadReport]. */
+    private val stores: List<Pair<String, JsonStore<*>>> = listOf(
+        "apps" to metaStore, "usage" to usageStore, "layout" to layoutStore,
+        "organisation" to organisationStore, "layouts" to layoutsStore, "wallpapers" to wallpapersStore,
+    )
+
+    /**
+     * 0.16.1: writes every change still waiting (a moved icon, a tag, the apps' use; see [JsonStore.flush]). Called off
+     * the main thread when a screen of the launcher stops.
+     */
+    fun flush() {
+        for ((_, store) in stores) store.flush()
+    }
+
+    /** 0.16.1: what reading each file cost when the launcher started, for the log ("apps 41 KB 23 ms, …"). */
+    fun loadReport(): String = stores.joinToString(", ") { (name, store) -> "$name ${store.loadSize / 1024} KB ${store.loadMs} ms" }
 
     /** Study blocks and tasks from the phone's calendar. */
     val study = StudyCalendar(context, settings, scope)

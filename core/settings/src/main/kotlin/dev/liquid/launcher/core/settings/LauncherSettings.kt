@@ -2557,34 +2557,6 @@ object LauncherSettings {
             "three days, in hours)",
         section = "study", keywords = "study clock line second rest of day then next tasks exam countdown",
     )
-    val StudyBlockCards = ChoiceSetting(
-        key = "study.blockCards", default = "preview",
-        options = listOf(
-            "compact" to "Compact: title and time; tap to open",
-            "preview" to "Tasks and the start of the notes; tap for everything",
-            "full" to "Everything, always",
-        ),
-        title = "Blocks in Today",
-        summary = "Compact: each block shows its title, time and step count, and a tap shows its steps and buttons (the block now or next too). Tap a block's title to open or close it",
-        section = "study", keywords = "study today hub block card cards expand collapse folded compact steps description notes details", hidden = true,
-    )
-    val StudyButtonSide = ChoiceSetting(
-        key = "study.buttonSide", default = "end",
-        options = listOf("end" to "Right", "start" to "Left"),
-        title = "Done and Skip buttons",
-        section = "study", keywords = "study done skip buttons right left side align", hidden = true,
-    )
-    val StudyTomorrow = ChoiceSetting(
-        key = "study.tomorrow", default = "peek",
-        options = listOf(
-            "peek" to "First block; tap to see the whole day",
-            "all" to "All of tomorrow's blocks and tasks",
-            "off" to "Hidden",
-        ),
-        title = "Tomorrow in Today",
-        summary = "Tap a block of tomorrow to read its steps and notes",
-        section = "study", keywords = "study tomorrow peek expand next day preview hide", hidden = true,
-    )
     val StudyLinkOpener = ChoiceSetting(
         key = "study.linkOpener", default = "tab",
         options = listOf(
@@ -2879,18 +2851,7 @@ object LauncherSettings {
         title = "Study hub height",
         section = "study", keywords = "study hub size height pill",
     )
-    // W7 (0.10.1): how the hub opens, and reading it over any wallpaper.
-    // 0.10.2: the whole day by default (the block now or next, the timeline, tasks, tomorrow); collapsed stays a choice.
-    val StudyHubOpen = ChoiceSetting(
-        key = "study.hubOpen", default = "full",
-        options = listOf(
-            "full" to "The whole day: the block now or next, the timeline, tasks and tomorrow",
-            "collapsed" to "Collapsed: the block now or next; the whole day one tap or swipe up away",
-        ),
-        title = "Study hub opens",
-        summary = "At full height with the whole day, or collapsed to the block now or next",
-        section = "study", keywords = "study hub today panel collapsed expanded full whole day open compact size height half", hidden = true,
-    )
+    // W7 (0.10.1): reading the hub over any wallpaper. (How it opened, "study.hubOpen", went in 0.16.1: nothing read it.)
     val StudyHubDim = IntSetting(
         key = "study.hubDim", default = 26, min = 0, max = 80, step = 2, unit = "%",
         title = "Dim behind the hub",
@@ -3190,12 +3151,12 @@ object LauncherSettings {
         CalendarAsked, CalendarLastView,
         BackupAuto, BackupKeep, BackupWallpapers, BackupFolder, BackupLast,
         LayoutWindowLayout, LayoutWindowFrom, LayoutWindowTo, LayoutWindowDays,
-        StudyEnabled, StudyClockLine, StudyBlockCards, StudyButtonSide, StudyTomorrow, StudyBlockCalendars, StudyTaskCalendars, StudyWriteBack, StudyOverdueDays, StudyNoticeLead, StudyClaudeApp, StudyCameraApp, StudyBoardCamera, StudyPendingPhoto, StudyPlanLink, StudyLinkOpener,
+        StudyEnabled, StudyClockLine, StudyBlockCalendars, StudyTaskCalendars, StudyWriteBack, StudyOverdueDays, StudyNoticeLead, StudyClaudeApp, StudyCameraApp, StudyBoardCamera, StudyPendingPhoto, StudyPlanLink, StudyLinkOpener,
         StudyAttendance, StudyLeaveBy, StudyCommute, StudyRest, StudyWindDown, StudySpeedBump, StudySpeedBumpTags, StudyFeedCalendar, StudyFeedLocal, StudyGlassTint,
         StudyCommuteLayout, StudyExamLayout, ContextActive, ContextApplied, ContextBase, LayoutTimerUntil, LayoutTimerLayout, LayoutTimerBack,
         StudyQuiet, StudyQuietPeople, StudyQuietEmail, StudyQuietTags, StudyAnnales,
         StudyArrival, StudyHomeWifi, StudyArrivalCharger, StudyShiftLead, StudyLatestEnd, StudyClassCalendars, StudyHeader, StudyCheckin, StudyTemplates,
-        StudyHubSize, StudyHubBounce, StudyClockAction, StudyHubOpen, StudyHubDim, StudyHubBlur, StudyHubInk, StudyLineInk, StudyLineShadow, StudyLineAfter, StudyRecommendDone, TemplatesMigrated0140,
+        StudyHubSize, StudyHubBounce, StudyClockAction, StudyHubDim, StudyHubBlur, StudyHubInk, StudyLineInk, StudyLineShadow, StudyLineAfter, StudyRecommendDone, TemplatesMigrated0140,
         NoticesEnabled, NoticePosition, NoticeDuration, NoticeStyle, NoticeIcons,
         NoticeLayout, NoticeWallpaper, NoticeTags, NoticeRedirect, NoticeUpdate, NoticeStudy, NoticeTask, NoticeInfo,
         GlassQuality, GlassEngine, GlassAuto, GlassCap, GlassFullPercent, GlassTintMode,

@@ -6,6 +6,17 @@ Updates screen shows it before you install, and the launcher shows it once after
 
 Versions marked *not published on its own* were built but came to the phone inside the next release.
 
+## 0.16.1 — 2026-12-02
+
+### Fixed
+- A change made a moment before Android closed the launcher in the background (a moved icon, a new tag, a layout or
+  a wallpaper saved in Settings, the count of the apps you open) could be lost: it waited up to two seconds to be
+  written. It is now written as soon as the home screen or Settings leaves the screen.
+
+### Changed
+- The debug log says once per start how long the launcher took to read its files, to see whether the start needs to
+  be faster before changing it.
+
 ## 0.16.0 — 2026-11-24
 
 ### Added
