@@ -6,7 +6,7 @@ Updates screen shows it before you install, and the launcher shows it once after
 
 Versions marked *not published on its own* were built but came to the phone inside the next release.
 
-## 0.16.1 — not published yet
+## 0.16.1 — 2026-12-02
 
 ### Fixed
 - A change made a moment before Android closed the launcher in the background (a moved icon, a new tag, a layout or

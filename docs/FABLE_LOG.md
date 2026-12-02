@@ -1865,7 +1865,10 @@ Med pasted a review of the code by another assistant and asked to do what is tru
 `claude/affectionate-sagan-u5it39` was restarted from main (0.16.0; PR #2 had merged on 2026-11-24). Every claim was
 checked against the code; D216 has the verdict for each.
 
-**Done (0.16.1, not published):** `JsonStore.flush()` from the home screen's and Settings' `onStop`, off the main
+**Released** as 0.16.1 on 2026-12-02 (Med: "merge to main and release") by the CI run of the commit "0.16.1 [release]: …"
+that carries this line; then the branch was merged into main with a merge commit (no release marker in its message).
+
+**Done:** `JsonStore.flush()` from the home screen's and Settings' `onStop`, off the main
 thread, with serialized writes and three JVM tests; `RECEIVER_NOT_EXPORTED` on the five receivers without it; a
 "Start: data ready on the main thread …" log line per start (each file's size and read time); modlint in CI; four dead
 hidden settings removed; the type check's baseline rule written down (`tools/typecheck/README.md`). The local check
