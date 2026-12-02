@@ -1866,7 +1866,8 @@ Med pasted a review of the code by another assistant and asked to do what is tru
 checked against the code; D216 has the verdict for each.
 
 **Released** as 0.16.1 on 2026-12-02 (Med: "merge to main and release") by the CI run of the commit "0.16.1 [release]: …"
-that carries this line; then the branch was merged into main with a merge commit (no release marker in its message).
+that carries this line: run 156, build 156 (`LiquidLauncher-0.16.1-build156.apk`), every check green; then the branch
+was merged into main with a merge commit (no release marker in its message).
 
 **Done:** `JsonStore.flush()` from the home screen's and Settings' `onStop`, off the main
 thread, with serialized writes and three JVM tests; `RECEIVER_NOT_EXPORTED` on the five receivers without it; a
