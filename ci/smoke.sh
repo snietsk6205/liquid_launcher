@@ -1665,10 +1665,19 @@ sleep 1
 # tile opens a small menu with the four ways in; Folders and Vault offer to link one. Nothing is linked here (the folder
 # picker is a system screen, and Liquid Vault is not on the emulator): linking is tested on the phone.
 section "11e. The library's sources and its one +"
-adb shell am start -n "$HOME_ACTIVITY" --es dev.liquid.launcher.OPEN wallpaper >/dev/null 2>&1
-wait_screen 11e-strip "Library and more" 8 exact || true
-sleep 1.5
+# Run 160: 11d ends with Home, and the redirect brings the launcher back a second later, as a Home press that closes
+# whatever was just opened (the strip, there). The home screen is brought forward and left to settle first, and the
+# strip asked for again on a second try.
+settle_home() {
+  adb shell am start -n "$HOME_ACTIVITY" >/dev/null 2>&1
+  wait_screen "$1" "Search" 8 exact || true
+  sleep 2
+}
+settle_home 11e-home
 for try in 1 2; do
+  adb shell am start -n "$HOME_ACTIVITY" --es dev.liquid.launcher.OPEN wallpaper >/dev/null 2>&1
+  wait_screen 11e-strip "Library and more" 8 exact || true
+  sleep 1.5
   dump 11e-strip
   tap_text 11e-strip "Library and more" exact || true
   wait_screen 11e-lib "Apply" 8 exact || true
