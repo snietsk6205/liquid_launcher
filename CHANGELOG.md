@@ -14,10 +14,19 @@ Versions marked *not published on its own* were built but came to the phone insi
 - In the library, a video shows ▶ in its corner and a GIF or animated WebP shows "GIF". "Order and filter" has a
   "Videos" filter: any, pictures only, or videos only.
 
+### Fixed
+- Going from a video wallpaper to a picture (the wallpaper strip, Shuffle, a layout, Undo, Apply) no longer freezes the
+  screen before the picture shows. The video leaves as the transition starts, and its player stops and lets go of its
+  decoder on a thread of its own, so the screen never waits for it. The transition starts from the frame you saw, not
+  from the video's poster. One player is kept for the next video.
+- A video or GIF wallpaper now slides with the pages, like a picture. It stayed at the left edge of the wallpaper before.
+
 ### Changed
 - Adding pictures no longer jumps to All: the library stays on the list you were on. In a collection, they join that
   collection. In Recent or Favourites, they join your layout's collection (and, in Favourites, become favourites). A
   notice says how many went where, for example "3 pictures added to "test"".
+- The debug log times every wallpaper or layout change, from the tap to the files written, with its longest frame
+  ("Wallpaper switch (strip, from a video): …").
 
 ## 0.16.1 — 2026-12-02
 

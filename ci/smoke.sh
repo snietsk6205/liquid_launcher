@@ -1650,7 +1650,7 @@ if tap_text 11d-strip "Strip picture"; then
   if switched; then
     pass "a still picture after a video wallpaper: the switch is timed"
     grep "Wallpaper switch (strip, from a video)" "$LOG" | tail -1 | sed 's/^/        /'
-    grep -E "video wallpaper: player|live wallpaper: told" "$LOG" | tail -3 | sed 's/^/        /'
+    grep -E "video wallpaper: (player|stopped)|live wallpaper: told" "$LOG" | tail -3 | sed 's/^/        /'
   else
     fail "a still picture after a video wallpaper: the switch is timed"
     grep -E "Wallpaper" "$LOG" | tail -8 | sed 's/^/        /'

@@ -44,8 +44,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.SeekParameters
 import dev.liquid.launcher.core.common.DebugLog
 import dev.liquid.launcher.core.data.VideoRules
 import dev.liquid.launcher.core.data.VideoSpec
@@ -55,6 +53,7 @@ import dev.liquid.launcher.core.settings.derive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -139,62 +138,63 @@ internal fun VideoWallpaperLayer(
     val playing = reason.isEmpty()
 
     if (spec.kind == "animated") {
-        AnimatedWallpaper(file, spec, playing, canvasWidth, canvasHeight, offset)
+        AnimatedWallpaper(file, spec, playing, canvasWidth, canvasHeight, controller.screenWidth, offset)
         return
     }
 
-    val player = remember(file) {
-        ExoPlayer.Builder(context).build().apply {
-            volume = 0f
-            setSeekParameters(SeekParameters.EXACT)
-        }
-    }
-    DisposableEffect(player) {
-        onDispose {
-            // 0.17.0 (D218): measured, as the cause of the lag after a video wallpaper.
-            val t = System.nanoTime()
-            player.release()
-            DebugLog.event("Wallpaper", "video wallpaper: player released on the main thread in ${(System.nanoTime() - t) / 1_000_000} ms")
-        }
-    }
+    // 0.17.0 (D218): the player lives on its own thread (one for the home screen, used again from video to video); every
+    // call below is posted there, so stopping it or letting go of its surface never holds the screen.
+    val host = controller.videoHost()
     var videoSize by remember { mutableStateOf(VideoSize.UNKNOWN) }
-    var firstFrame by remember { mutableStateOf(false) }
+    var firstFrame by remember(file) { mutableStateOf(false) }
     // A cross-fade where the loop starts again: the last frame, laid over the first ones and fading away.
     var loopFrame by remember { mutableStateOf<ImageBitmap?>(null) }
     val loopFade = remember { Animatable(0f) }
     var restarted by remember { mutableIntStateOf(0) }
     var textureView by remember { mutableStateOf<TextureView?>(null) }
+    // 0.17.0 (D218): a still of the frame on screen, drawn over the video while the screen's picture is taken for a
+    // transition (the picture cannot see into a TextureView), so the transition starts from the frame you saw.
+    var frozen by remember { mutableStateOf<ImageBitmap?>(null) }
+    // Where the player is, mirrored from its thread (for the cross-fade before the loop starts again).
+    val position = remember { longArrayOf(0L, 0L) }
     // Boomerang steps back frame by frame; when the phone cannot keep up, it becomes a loop with a cross-fade.
     var boomerangFailed by remember(item.id) { mutableStateOf(false) }
     val loop = if (spec.loop == "boomerang" && boomerangFailed) "loop" else spec.loop
-    DisposableEffect(player) {
+    DisposableEffect(host, file) {
         val listener = object : Player.Listener {
+            // Called on the player's thread: what the screen shows goes to the main thread.
             override fun onVideoSizeChanged(size: VideoSize) {
-                videoSize = size
+                host.main.post { videoSize = size }
             }
 
             override fun onRenderedFirstFrame() {
-                if (!firstFrame) DebugLog.event("Wallpaper", "video wallpaper: first frame drawn")
-                firstFrame = true
+                host.main.post {
+                    if (!firstFrame) DebugLog.event("Wallpaper", "video wallpaper: first frame drawn")
+                    firstFrame = true
+                }
             }
 
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-                if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) restarted++
+                if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) host.main.post { restarted++ }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) playedThrough = true
+                if (state == Player.STATE_ENDED) host.main.post { playedThrough = true }
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 DebugLog.error("Wallpaper", "video wallpaper cannot play: ${error.errorCodeName} ${error.message}")
             }
         }
-        player.addListener(listener)
-        onDispose { player.removeListener(listener) }
+        host.post { it.addListener(listener) }
+        onDispose {
+            host.post { it.removeListener(listener) }
+            // A still picture took over, or the wallpaper screen opened over it: the decoder goes, off the main thread.
+            host.stop("the video left the screen")
+        }
     }
     val (clipStart, clipEnd) = remember(spec) { VideoRules.clip(spec) }
-    LaunchedEffect(player, file, clipStart, clipEnd, loop) {
+    LaunchedEffect(host, file, clipStart, clipEnd, loop) {
         val media = MediaItem.Builder()
             .setUri(android.net.Uri.fromFile(file))
             .setClippingConfiguration(
@@ -204,31 +204,56 @@ internal fun VideoWallpaperLayer(
                     .build(),
             )
             .build()
-        player.setMediaItem(media)
-        player.repeatMode = if (loop == "loop") Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-        player.prepare()
+        val repeat = if (loop == "loop") Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        host.post { p ->
+            p.setMediaItem(media)
+            p.repeatMode = repeat
+            p.prepare()
+        }
     }
-    LaunchedEffect(player, spec.speed) { player.playbackParameters = PlaybackParameters(spec.speed.coerceIn(0.25f, 2f)) }
-    LaunchedEffect(playing, loop) {
-        if (loop != "boomerang") player.playWhenReady = playing
-        // The screen off: back to the start for "once per unlock", ready before the screen shows (D195: nothing late).
-        if (!screenOn && spec.plays == "unlock") player.seekTo(0)
+    LaunchedEffect(host, file, spec.speed) {
+        val speed = spec.speed.coerceIn(0.25f, 2f)
+        host.post { it.playbackParameters = PlaybackParameters(speed) }
+    }
+    LaunchedEffect(host, file, playing, loop) {
+        val rewind = !screenOn && spec.plays == "unlock"
+        host.post { p ->
+            if (loop != "boomerang") p.playWhenReady = playing
+            // The screen off: back to the start for "once per unlock", ready before the screen shows (D195: nothing late).
+            if (rewind) p.seekTo(0)
+        }
     }
     // While it plays: the time played (for "for a few seconds"), and the last frame just before the loop starts again.
     LaunchedEffect(playing, loop, spec.crossfadeMs) {
         if (!playing) return@LaunchedEffect
-        var last = System.nanoTime()
-        while (isActive) {
-            withFrameNanos { }
-            val now = System.nanoTime()
-            playedMs += (now - last) / 1_000_000
-            last = now
-            if (loop == "loop" && spec.crossfadeMs > 0 && loopFrame == null) {
-                val remaining = player.duration - player.currentPosition
-                if (player.duration > 0 && remaining in 0..(90 * spec.speed).toLong()) {
-                    textureView?.let { tv -> loopFrame = tv.getBitmap(tv.width / 2, tv.height / 2)?.asImageBitmap() }
+        val crossfade = loop == "loop" && spec.crossfadeMs > 0
+        // The player's place, read on its thread a few times a frame's length (never from the main thread).
+        val follow = if (crossfade) launch {
+            host.withPlayer { p ->
+                while (isActive) {
+                    position[0] = p.currentPosition
+                    position[1] = p.duration
+                    delay(12)
                 }
             }
+        } else null
+        var last = System.nanoTime()
+        try {
+            while (isActive) {
+                withFrameNanos { }
+                val now = System.nanoTime()
+                playedMs += (now - last) / 1_000_000
+                last = now
+                if (crossfade && loopFrame == null) {
+                    val duration = position[1]
+                    val remaining = duration - position[0]
+                    if (duration > 0 && remaining in 0..(90 * spec.speed).toLong()) {
+                        textureView?.let { tv -> loopFrame = tv.getBitmap(tv.width / 2, tv.height / 2)?.asImageBitmap() }
+                    }
+                }
+            }
+        } finally {
+            follow?.cancel()
         }
     }
     LaunchedEffect(restarted) {
@@ -237,38 +262,46 @@ internal fun VideoWallpaperLayer(
         loopFade.animateTo(0f, tween(spec.crossfadeMs))
         loopFrame = null
     }
-    // Boomerang: forward, then back frame by frame (seeking, smooth after "Re-encode" makes every frame a key frame).
+    // Boomerang: forward, then back frame by frame (seeking, smooth after "Re-encode" makes every frame a key frame). It
+    // runs on the player's thread; only its verdict comes back.
     LaunchedEffect(playing, loop) {
         if (loop != "boomerang" || !playing) return@LaunchedEffect
         val step = (1000f / 30f * spec.speed).toLong().coerceAtLeast(10)
-        while (isActive) {
-            player.playWhenReady = true
-            while (isActive && player.playbackState != Player.STATE_ENDED) delay(40)
-            player.playWhenReady = false
-            var position = player.currentPosition
-            var steps = 0
-            val started = System.nanoTime()
-            while (isActive && position > 0) {
-                position = (position - step).coerceAtLeast(0)
-                player.seekTo(position)
-                // Wait for the frame (READY again) before the next step.
-                var waited = 0
-                while (isActive && player.playbackState != Player.STATE_READY && waited < 400) {
-                    delay(8)
-                    waited += 8
-                }
-                steps++
-                val seconds = (System.nanoTime() - started) / 1e9f
-                if (seconds > 1.5f && steps / seconds < 15f) {
-                    DebugLog.event(
-                        "Wallpaper",
-                        "video wallpaper: Boomerang too slow on this phone (${(steps / seconds).roundToInt()} frames a second back" +
-                            (if (!spec.allKeyFrames) "; Re-encode makes every frame a key frame" else "") + "): plays as a loop with a cross-fade",
-                    )
-                    boomerangFailed = true
-                    return@LaunchedEffect
+        val tooSlow = host.withPlayer { player ->
+            var slow: Float? = null
+            while (isActive && slow == null) {
+                player.playWhenReady = true
+                while (isActive && player.playbackState != Player.STATE_ENDED) delay(40)
+                player.playWhenReady = false
+                var position = player.currentPosition
+                var steps = 0
+                val started = System.nanoTime()
+                while (isActive && position > 0) {
+                    position = (position - step).coerceAtLeast(0)
+                    player.seekTo(position)
+                    // Wait for the frame (READY again) before the next step.
+                    var waited = 0
+                    while (isActive && player.playbackState != Player.STATE_READY && waited < 400) {
+                        delay(8)
+                        waited += 8
+                    }
+                    steps++
+                    val seconds = (System.nanoTime() - started) / 1e9f
+                    if (seconds > 1.5f && steps / seconds < 15f) {
+                        slow = steps / seconds
+                        break
+                    }
                 }
             }
+            slow
+        }
+        if (tooSlow != null) {
+            DebugLog.event(
+                "Wallpaper",
+                "video wallpaper: Boomerang too slow on this phone (${tooSlow.roundToInt()} frames a second back" +
+                    (if (!spec.allKeyFrames) "; Re-encode makes every frame a key frame" else "") + "): plays as a loop with a cross-fade",
+            )
+            boomerangFailed = true
         }
     }
     // The glass's still frame, every few seconds while it plays (when the glass does not bend the video).
@@ -280,6 +313,17 @@ internal fun VideoWallpaperLayer(
             val tv = textureView ?: continue
             if (!firstFrame) continue
             tv.getBitmap((tv.width / 2).coerceAtLeast(1), (tv.height / 2).coerceAtLeast(1))?.let { give(it.asImageBitmap()) }
+        }
+    }
+    // 0.17.0 (D218): the transition's picture of the screen is about to be taken: the frame on screen, as a still.
+    DisposableEffect(controller) {
+        controller.freezeVideo = {
+            textureView?.takeIf { firstFrame && it.width > 0 }?.let { tv -> frozen = tv.getBitmap((tv.width / 2).coerceAtLeast(1), (tv.height / 2).coerceAtLeast(1))?.asImageBitmap() }
+        }
+        controller.unfreezeVideo = { frozen = null }
+        onDispose {
+            controller.freezeVideo = null
+            controller.unfreezeVideo = null
         }
     }
     // What the glass costs over it: frames measured for 6 s of playing, logged and kept (D207).
@@ -322,35 +366,64 @@ internal fun VideoWallpaperLayer(
             .fillMaxSize()
             .graphicsLayer { this.alpha = alpha.floatValue },
     ) {
-        AndroidView(
-            factory = { ctx ->
-                TextureView(ctx).also { tv ->
-                    player.setVideoTextureView(tv)
-                    textureView = tv
-                }
-            },
-            modifier = Modifier
+        Box(
+            Modifier
                 .layout { measurable, constraints ->
                     val w = canvasWidth.roundToInt().coerceAtLeast(1)
                     val h = canvasHeight.roundToInt().coerceAtLeast(1)
                     val placeable = measurable.measure(Constraints.fixed(w, h))
                     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, 0) }
                 }
-                .graphicsLayer { translationX = -offset() * (canvasWidth - size.width).coerceAtLeast(0f) },
-            update = { tv ->
-                val size = videoSize
-                if (size.width > 0 && size.height > 0 && tv.width > 0) tv.setTransform(videoMatrix(spec, size, tv.width.toFloat(), tv.height.toFloat()))
-                tv.setLayerPaint(
-                    if (kotlin.math.abs(saturation - 1f) < 0.01f) null
-                    else Paint().apply { colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(saturation) }) },
-                )
-            },
-        )
-        loopFrame?.let { frame ->
-            Image(
-                frame, contentDescription = null, contentScale = ContentScale.FillBounds,
-                modifier = Modifier.fillMaxSize().graphicsLayer { this.alpha = loopFade.value },
+                // 0.17.0: slides by the part wider than the screen (the layer is as wide as the wallpaper, so measuring
+                // from its own width slid it by nothing: the video stayed at the left while the pages moved).
+                .graphicsLayer { translationX = -offset() * (canvasWidth - controller.screenWidth).coerceAtLeast(0f) },
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    TextureView(ctx).also { tv ->
+                        // 0.17.0 (D218): the surface is handed to the player on its thread; when it goes, the player lets go
+                        // of it there first (false: the texture is released by the player's thread, not here).
+                        tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                            private var surface: android.view.Surface? = null
+
+                            override fun onSurfaceTextureAvailable(texture: android.graphics.SurfaceTexture, width: Int, height: Int) {
+                                val s = android.view.Surface(texture)
+                                surface = s
+                                host.attach(s)
+                            }
+
+                            override fun onSurfaceTextureSizeChanged(texture: android.graphics.SurfaceTexture, width: Int, height: Int) {}
+
+                            override fun onSurfaceTextureDestroyed(texture: android.graphics.SurfaceTexture): Boolean {
+                                host.detach(surface, texture)
+                                surface = null
+                                return false
+                            }
+
+                            override fun onSurfaceTextureUpdated(texture: android.graphics.SurfaceTexture) {}
+                        }
+                        textureView = tv
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+                update = { tv ->
+                    val size = videoSize
+                    if (size.width > 0 && size.height > 0 && tv.width > 0) tv.setTransform(videoMatrix(spec, size, tv.width.toFloat(), tv.height.toFloat()))
+                    tv.setLayerPaint(
+                        if (kotlin.math.abs(saturation - 1f) < 0.01f) null
+                        else Paint().apply { colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(saturation) }) },
+                    )
+                },
             )
+            loopFrame?.let { frame ->
+                Image(
+                    frame, contentDescription = null, contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize().graphicsLayer { this.alpha = loopFade.value },
+                )
+            }
+            frozen?.let { still ->
+                Image(still, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
+            }
         }
     }
 }
@@ -378,7 +451,7 @@ private fun videoMatrix(spec: VideoSpec, size: VideoSize, w: Float, h: Float): M
 
 /** A GIF or an animated WebP wallpaper (Android's animated image; it plays at its own pace, forward). */
 @Composable
-private fun AnimatedWallpaper(file: java.io.File, spec: VideoSpec, playing: Boolean, canvasWidth: Float, canvasHeight: Float, offset: () -> Float) {
+private fun AnimatedWallpaper(file: java.io.File, spec: VideoSpec, playing: Boolean, canvasWidth: Float, canvasHeight: Float, screenWidth: Float, offset: () -> Float) {
     var drawable by remember(file) { mutableStateOf<AnimatedImageDrawable?>(null) }
     LaunchedEffect(file) {
         drawable = withContext(Dispatchers.IO) {
@@ -394,8 +467,11 @@ private fun AnimatedWallpaper(file: java.io.File, spec: VideoSpec, playing: Bool
     val playingNow by rememberUpdatedState(playing)
     LaunchedEffect(d, spec.loop) { d.repeatCount = if (spec.loop == "once") 0 else AnimatedImageDrawable.REPEAT_INFINITE }
     LaunchedEffect(d, playingNow) { if (playingNow) d.start() else d.stop() }
+    // 0.17.0 (D218): stopped as soon as it leaves the screen (a picture taking over), before anything else happens.
+    DisposableEffect(d) { onDispose { d.stop() } }
     AndroidView(
         factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.MATRIX } },
+        onRelease = { it.setImageDrawable(null) },
         modifier = Modifier
             .layout { measurable, constraints ->
                 val w = canvasWidth.roundToInt().coerceAtLeast(1)
@@ -403,7 +479,7 @@ private fun AnimatedWallpaper(file: java.io.File, spec: VideoSpec, playing: Bool
                 val placeable = measurable.measure(Constraints.fixed(w, h))
                 layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, 0) }
             }
-            .graphicsLayer { translationX = -offset() * (canvasWidth - size.width).coerceAtLeast(0f) },
+            .graphicsLayer { translationX = -offset() * (canvasWidth - screenWidth).coerceAtLeast(0f) },
         update = { view ->
             if (view.drawable !== d) view.setImageDrawable(d)
             val (scale, x, y) = VideoRules.place(spec, d.intrinsicWidth, d.intrinsicHeight, canvasWidth, canvasHeight)

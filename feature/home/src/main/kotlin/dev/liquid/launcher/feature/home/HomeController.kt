@@ -1408,6 +1408,29 @@ class HomeController(
     private var transitionJob: kotlinx.coroutines.Job? = null
     private var switchWatch: SwitchWatch? = null
 
+    /**
+     * 0.17.0 (D218): true from the moment a change puts its new screen in place until its files are written: the video
+     * wallpaper leaves at once (under the picture of the old screen), not after the transition as before, when the
+     * player was released on the main thread and the screen froze before the new picture showed.
+     */
+    var videoHeld by mutableStateOf(false)
+        private set
+
+    /** 0.17.0 (D218): the video wallpaper's player, on its own thread; one for the home screen, made when first needed. */
+    private var videoHostNow: VideoPlayerHost? = null
+
+    internal fun videoHost(): VideoPlayerHost = videoHostNow ?: VideoPlayerHost(context.applicationContext).also { videoHostNow = it }
+
+    /** The home screen goes: the player is released, on its own thread. */
+    internal fun releaseVideo() {
+        videoHostNow?.release()
+        videoHostNow = null
+    }
+
+    /** 0.17.0 (D218): set by the video layer: the frame on screen as a still while the screen's picture is taken, and back. */
+    internal var freezeVideo: (() -> Unit)? = null
+    internal var unfreezeVideo: (() -> Unit)? = null
+
     /** Where the change was started (the wallpaper tapped in the strip), in screen pixels: a ripple spreads from there. */
     var transitionOrigin: androidx.compose.ui.geometry.Offset? = null
 
@@ -1461,6 +1484,9 @@ class HomeController(
                 transitionProgress.snapTo(0f)
                 transitionShot = shot
                 watch.phase = "the new picture going on screen"
+                // 0.17.0 (D218): the video (if one plays) leaves now, under the old screen's picture; its player stops on
+                // its own thread. It comes back after the files are written, when the new wallpaper is a video.
+                videoHeld = true
                 commit(value)
                 try {
                     // The first frame with the new screen (under the old one's picture while the transition plays).
@@ -1484,9 +1510,11 @@ class HomeController(
                 watch.phase = "writing the files"
                 after(value)
                 watch.mark("written")
+                videoHeld = false
                 watch.finish(scope)
                 finished = true
             } finally {
+                videoHeld = false
                 // Cancelled by a newer change: that one is timed instead.
                 if (!finished && switchWatch !== watch) watch.cancel() else if (!finished) watch.finish(scope, "stopped before the end")
             }

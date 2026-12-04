@@ -346,7 +346,8 @@ private fun HomeScreenBody(
     val libraryState by data.wallpapers.state.collectAsState()
     val pictureLook = if (studio != null) studio.shownLook else libraryState.current?.let { id -> libraryState.items.firstOrNull { it.id == id }?.look }
     // 0.16.0 (D207): the current wallpaper is a video: it plays over its poster (not while the wallpaper screen is open).
-    val videoItem = if (live && studio == null) libraryState.current?.let { id -> libraryState.items.firstOrNull { it.id == id }?.takeIf { it.video != null } } else null
+    // 0.17.0 (D218): not while a change of the whole screen puts its new picture in place (it comes back after, if a video).
+    val videoItem = if (live && studio == null && !controller.videoHeld) libraryState.current?.let { id -> libraryState.items.firstOrNull { it.id == id }?.takeIf { it.video != null } } else null
     val videoGlass by store.derive { Triple(get(LauncherSettings.VideoGlass), get(LauncherSettings.VideoMeasured), get(LauncherSettings.VideoStillSeconds)) }
     val measuredBending = videoGlass.second.split(';').firstOrNull { it.startsWith("bending it=") }?.substringAfter('=')?.toFloatOrNull()
     val glassBendsVideo = videoItem == null || dev.liquid.launcher.core.data.VideoRules.glassBendsVideo(videoGlass.first, measuredBending)
@@ -628,6 +629,8 @@ private fun HomeScreenBody(
         SideEffect {
             controller.captureHome = {
                 capturing = true
+                // 0.17.0 (D218): a playing video is drawn as a still for the picture (a TextureView is not in it).
+                controller.freezeVideo?.invoke()
                 try {
                     // One frame drawn through the layer, then its picture.
                     androidx.compose.runtime.withFrameNanos { }
@@ -635,10 +638,13 @@ private fun HomeScreenBody(
                     shotLayer.toImageBitmap()
                 } finally {
                     capturing = false
+                    controller.unfreezeVideo?.invoke()
                 }
             }
         }
     }
+    // 0.17.0 (D218): the video wallpaper's player goes with the home screen (released on its own thread).
+    if (live) androidx.compose.runtime.DisposableEffect(controller) { onDispose { controller.releaseVideo() } }
     // 0.16.0: the style of the change running (a layout switch can have its own).
     val transitionStyle = controller.transitionStyle
     if (live) SystemWallpaperOffsets(controller)
