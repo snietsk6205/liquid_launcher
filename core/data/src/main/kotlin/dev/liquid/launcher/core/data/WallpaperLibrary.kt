@@ -138,6 +138,9 @@ enum class ColourFamily(val label: String, val swatch: Int) {
 /** 0.16.0: the shape filter. */
 enum class PictureShape(val label: String) { PORTRAIT("Portrait"), LANDSCAPE("Landscape"), SQUARE("Square") }
 
+/** 0.17.0: still pictures, or videos (GIFs and animated WebPs too): the library's "Videos" filter. */
+enum class PictureKind(val label: String) { STILL("Pictures"), VIDEO("Videos") }
+
 /**
  * W8 (P8): how one picture sits on the home screen: its blur and dim (-1: as set for all), its saturation (100 is the
  * picture's own) and a vignette darkening its corners (0: none).
@@ -338,12 +341,16 @@ object WallpaperLibraryOps {
         LibrarySort.COLOUR -> items.sortedWith(compareBy<WallpaperItem> { item -> item.colour?.let { colourKey(it) } ?: Float.MAX_VALUE }.thenByDescending { it.added })
     }
 
-    /** Keeps the pictures of [family] and [shape] (null: any). Pictures not described yet only pass when both are null. */
-    fun filtered(items: List<WallpaperItem>, family: ColourFamily?, shape: PictureShape?): List<WallpaperItem> {
-        if (family == null && shape == null) return items
+    /**
+     * Keeps the pictures of [family] and [shape] (null: any) and, 0.17.0, of [kind] (null: any; videos also count GIFs and
+     * animated WebPs). Pictures not described yet only pass the colour and shape filters when both are null.
+     */
+    fun filtered(items: List<WallpaperItem>, family: ColourFamily?, shape: PictureShape?, kind: PictureKind? = null): List<WallpaperItem> {
+        if (family == null && shape == null && kind == null) return items
         return items.filter { item ->
             (family == null || item.colour?.let { familyOf(it) } == family) &&
-                (shape == null || shapeOf(item.w, item.h) == shape)
+                (shape == null || shapeOf(item.w, item.h) == shape) &&
+                (kind == null || (item.video != null) == (kind == PictureKind.VIDEO))
         }
     }
 

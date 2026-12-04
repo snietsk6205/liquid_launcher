@@ -6,6 +6,19 @@ Updates screen shows it before you install, and the launcher shows it once after
 
 Versions marked *not published on its own* were built but came to the phone inside the next release.
 
+## 0.17.0 — 2026-12-04
+
+### Added
+- "+ Photos" in the wallpaper library also picks videos and GIFs. A video gets its poster, its settings and the
+  re-encode question, as it did from "+ Files".
+- In the library, a video shows ▶ in its corner and a GIF or animated WebP shows "GIF". "Order and filter" has a
+  "Videos" filter: any, pictures only, or videos only.
+
+### Changed
+- Adding pictures no longer jumps to All: the library stays on the list you were on. In a collection, they join that
+  collection. In Recent or Favourites, they join your layout's collection (and, in Favourites, become favourites). A
+  notice says how many went where, for example "3 pictures added to "test"".
+
 ## 0.16.1 — 2026-12-02
 
 ### Fixed

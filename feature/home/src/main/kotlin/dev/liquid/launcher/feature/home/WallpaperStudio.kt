@@ -220,6 +220,8 @@ internal class StudioState(store: SettingsStore, currentLook: dev.liquid.launche
     var sort by mutableStateOf(LibrarySort.of(store.get(LauncherSettings.WallpaperLibrarySort)))
     var family by mutableStateOf<ColourFamily?>(null)
     var shape by mutableStateOf<PictureShape?>(null)
+    /** 0.17.0: still pictures or videos only (null: both). */
+    var kind by mutableStateOf<dev.liquid.launcher.core.data.PictureKind?>(null)
     var sortCard by mutableStateOf(false)
 
     /** 0.16.0 (D198): the row of collections to add the selected pictures to; a collection being named or changed. */
@@ -609,16 +611,54 @@ internal fun WallpaperStudio(
         controller.notice(dev.liquid.launcher.core.common.NoticeKind.Info, "Collection \"${collection.name}\" removed", "Its pictures stay in the library")
     }
 
+    /**
+     * 0.17.0: what was just added stays on the list you are on. In a collection it joins that collection; in Recent or
+     * Favourites it joins the current layout's own collection (and, in Favourites, becomes a favourite); in All it is
+     * simply there. A notice says how many went where. The first one is picked, as before.
+     */
+    fun placeImported(added: List<WallpaperItem>, how: String) {
+        if (added.isEmpty()) return
+        val ids = added.map { it.id }.toSet()
+        val tab = state.tab
+        val target = when {
+            tab.startsWith("col:") -> data.wallpapers.get().collections.firstOrNull { it.id == tab.removePrefix("col:") }
+            tab == "recent" || tab == "favourites" -> Wallpapers.layoutCollection(data)?.let { id -> data.wallpapers.get().collections.firstOrNull { it.id == id } }
+            else -> null
+        }
+        if (target != null) data.wallpapers.addToCollection(ids, target.id)
+        if (tab == "favourites") data.wallpapers.setFavourite(ids, true)
+        val videos = added.count { it.video != null }
+        val stills = added.size - videos
+        val what = listOfNotNull(
+            stills.takeIf { it > 0 }?.let { if (it == 1) "1 picture" else "$it pictures" },
+            videos.takeIf { it > 0 }?.let { if (it == 1) "1 video" else "$it videos" },
+        ).joinToString(" and ")
+        val where = target?.let { "\"${it.name}\"" } ?: "your library"
+        DebugLog.event("Wallpaper", "$how: $what added to $where (the list stays on $tab)" + if (tab == "favourites") ", made favourites" else "")
+        controller.noticeOrToast(
+            dev.liquid.launcher.core.common.NoticeKind.Wallpaper,
+            "$what added to $where",
+            if (tab == "favourites") (if (added.size == 1) "And made a favourite" else "And made favourites") else null,
+        )
+        choose(WallpaperPick.Library(added.first()))
+    }
+
+    /**
+     * "+ Photos" (0.17.0: "Photos and videos"): the photo picker with videos too (GIFs and animated WebPs are pictures
+     * there), each through [HomeController.importAny], so a video gets its poster, its settings and the re-encode question.
+     */
     fun addPhotos() {
         controller.pickImages { uris ->
             if (uris.isEmpty()) return@pickImages
             scope.launch {
                 state.busy = true
-                val added = uris.mapNotNull { data.wallpapers.importUri(it) }
+                val added = uris.mapNotNull { controller.importAny(it) }
                 state.busy = false
-                state.tab = "all"
-                added.firstOrNull()?.let { choose(WallpaperPick.Library(it)) }
-                if (added.size > 1) controller.toast("${added.size} pictures added to your library")
+                if (added.isEmpty()) {
+                    controller.notice(dev.liquid.launcher.core.common.NoticeKind.Wallpaper, "Those pictures could not be read")
+                    return@launch
+                }
+                placeImported(added, "photos and videos")
                 data.wallpapers.describeMissing()
             }
         }
@@ -638,9 +678,7 @@ internal fun WallpaperStudio(
                     controller.notice(dev.liquid.launcher.core.common.NoticeKind.Wallpaper, "Those pictures could not be read", if (island > 0) "Island may be paused" else null)
                     return@launch
                 }
-                state.tab = "all"
-                choose(WallpaperPick.Library(added.first()))
-                if (added.size > 1) controller.toast("${added.size} pictures added to your library")
+                placeImported(added, "files")
                 data.wallpapers.describeMissing()
             }
         }
@@ -786,6 +824,7 @@ internal fun WallpaperStudio(
                 val error = Wallpapers.persist(context, data, prepared, layout = targetLayout, markUsed = false)
                 if (error != null) controller.toast("Could not set the wallpaper: $error")
             },
+            what = "wallpaper screen",
         )
     }
 
@@ -934,7 +973,7 @@ internal fun WallpaperStudio(
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy((10 * themeGap).dp)) {
                     if (state.flow.selecting && state.page == "pictures") {
-                        val shownIds = remember(library, state.tab, state.sort, state.family, state.shape) { shownItems(state, library, data).map { PickerFlow.keyOfLibrary(it.id) } }
+                        val shownIds = remember(library, state.tab, state.sort, state.family, state.shape, state.kind) { shownItems(state, library, data).map { PickerFlow.keyOfLibrary(it.id) } }
                         SheetButton("Select all", color, filled = false, modifier = Modifier.weight(1f)) { state.flow = state.flow.selectAll(shownIds) }
                         SheetButton("Done", color, filled = true, modifier = Modifier.weight(1f)) {
                             state.collectionChooser = false
@@ -1135,7 +1174,7 @@ private fun shownItems(state: StudioState, library: dev.liquid.launcher.core.dat
         tab == "recent" -> Wallpapers.recent(data, library)
         else -> return emptyList()
     }
-    return WallpaperLibraryOps.sorted(WallpaperLibraryOps.filtered(base, state.family, state.shape), state.sort, recentList = tab == "recent")
+    return WallpaperLibraryOps.sorted(WallpaperLibraryOps.filtered(base, state.family, state.shape, state.kind), state.sort, recentList = tab == "recent")
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -1161,7 +1200,7 @@ private fun PicturesPage(
             TabChip("Favourites", state.tab == "favourites", color) { state.tab = "favourites" }
             TabChip("All", state.tab == "all", color) { state.tab = "all" }
         }
-        val filtering = state.family != null || state.shape != null || state.sort != LibrarySort.NEWEST
+        val filtering = state.family != null || state.shape != null || state.kind != null || state.sort != LibrarySort.NEWEST
         IconChip(LauncherIcons.Sort, "Order and filter", state.sortCard || filtering, color) { state.sortCard = !state.sortCard }
         IconChip(LauncherIcons.CheckCircle, "Select", state.flow.selecting, color) {
             state.flow = if (state.flow.selecting) state.flow.endSelecting() else state.flow.startSelecting()
@@ -1218,7 +1257,7 @@ private fun PicturesPage(
             FolderGrid(folder, pickedUri, color, controller, state.grid("folder:" + folder.uri), choose, peek, library)
         } else {
             val layoutsNow by data.layouts.state.collectAsState()
-            val items = remember(library, layoutsNow.current, state.tab, state.sort, state.family, state.shape) { shownItems(state, library, data) }
+            val items = remember(library, layoutsNow.current, state.tab, state.sort, state.family, state.shape, state.kind) { shownItems(state, library, data) }
             val selecting = state.flow.selecting
             val selection = state.flow.selection
             LazyVerticalGrid(
@@ -1240,7 +1279,7 @@ private fun PicturesPage(
                 }
             }
             if (items.isEmpty()) {
-                val filtered = state.family != null || state.shape != null
+                val filtered = state.family != null || state.shape != null || state.kind != null
                 val text = when {
                     filtered -> "No picture here matches the filter. \"Order and filter\" above clears it."
                     state.tab == "favourites" -> "Select pictures, or use the heart below, to make them favourites."
@@ -1296,11 +1335,18 @@ private fun SortCard(state: StudioState, color: Color, settings: SettingsStore) 
             listOf("any" to "Any") + PictureShape.entries.map { it.name to it.label },
             state.shape?.name ?: "any", color,
         ) { id -> state.shape = PictureShape.entries.firstOrNull { it.name == id } }
-        if (state.family != null || state.shape != null) {
+        // 0.17.0: still pictures or videos (GIFs and animated WebPs count as videos).
+        PageLabel("Videos", color)
+        Segmented(
+            listOf("any" to "Any") + dev.liquid.launcher.core.data.PictureKind.entries.map { it.name to it.label },
+            state.kind?.name ?: "any", color,
+        ) { id -> state.kind = dev.liquid.launcher.core.data.PictureKind.entries.firstOrNull { it.name == id } }
+        if (state.family != null || state.shape != null || state.kind != null) {
             Spacer(Modifier.height(8.dp))
             TabChip("Clear the filter", false, color) {
                 state.family = null
                 state.shape = null
+                state.kind = null
             }
         }
     }
@@ -1480,12 +1526,13 @@ private fun LibraryThumb(
     }
     Box {
         Thumb(thumb, picked, selected, item.favourite, color, description, onHold, onClick)
-        // 0.16.0 (D207): a video or animated picture says so in its corner.
-        if (item.video != null) {
+        // 0.16.0 (D207): a video or animated picture says so in its corner (0.17.0: "GIF" for a GIF or animated WebP).
+        val moving = item.video
+        if (moving != null) {
             Text(
-                "▶",
+                if (moving.kind == "animated") "GIF" else "▶",
                 modifier = Modifier.align(Alignment.BottomStart).padding(7.dp),
-                style = TextStyle(color = Color.White, fontSize = 12.sp, shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1f), 4f)),
+                style = TextStyle(color = Color.White, fontSize = if (moving.kind == "animated") 10.sp else 12.sp, fontWeight = FontWeight.Bold, shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 1f), 4f)),
             )
         }
     }

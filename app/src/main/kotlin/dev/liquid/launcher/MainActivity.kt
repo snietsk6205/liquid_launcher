@@ -174,11 +174,12 @@ class MainActivity : ComponentActivity() {
                     callback(null)
                 }
             },
+            // 0.17.0: the wallpaper library's "+ Photos" also takes videos (and GIFs); pickImage above stays pictures only.
             pickImages = { callback ->
                 imagesCallback = callback
                 try {
                     pickMediaMany.launch(
-                        androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                     )
                 } catch (e: Exception) {
                     DebugLog.error("App", "photo picker failed: $e")

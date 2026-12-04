@@ -1406,6 +1406,7 @@ class HomeController(
     var transitionShot by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
     val transitionProgress = Animatable(0f)
     private var transitionJob: kotlinx.coroutines.Job? = null
+    private var switchWatch: SwitchWatch? = null
 
     /** Where the change was started (the wallpaper tapped in the strip), in screen pixels: a ripple spreads from there. */
     var transitionOrigin: androidx.compose.ui.geometry.Offset? = null
@@ -1427,35 +1428,68 @@ class HomeController(
      * [commit] swaps everything underneath, and the picture melts away. [after] runs once the
      * transition is done (writing files, setting the system wallpaper), so it never stutters.
      */
-    fun <T : Any> changeScreen(prepare: suspend () -> T?, commit: (T) -> Unit, after: suspend (T) -> Unit = {}, style: String? = null) {
+    fun <T : Any> changeScreen(
+        prepare: suspend () -> T?,
+        commit: (T) -> Unit,
+        after: suspend (T) -> Unit = {},
+        style: String? = null,
+        /** 0.17.0 (D218): what changes, for the timing line in the debug log ("strip", "layout", …). */
+        what: String = "change",
+    ) {
         transitionJob?.cancel()
+        switchWatch?.cancel()
+        // 0.17.0 (D218): timed from the tap to the files written, every frame watched (the lag after a video wallpaper).
+        val fromVideo = data.wallpapers.get().current?.let { data.wallpapers.find(it) }?.video
+        val watch = SwitchWatch(what + if (fromVideo != null) ", from a ${if (fromVideo.kind == "video") "video" else "GIF"}" else "")
+        switchWatch = watch
+        watch.start(scope)
         transitionJob = scope.launch {
-            val value = prepare() ?: return@launch
-            val style = style ?: data.settings.get(LauncherSettings.WallpaperTransition)
-            transitionStyle = style
-            // 0.16.0: the liquid wipe grows out of the pill.
-            if (style == "pill") transitionOrigin = pillBounds?.center
-            val shot = if (style != "none") runCatching { captureHome?.invoke() }.getOrNull() else null
-            transitionProgress.snapTo(0f)
-            transitionShot = shot
-            commit(value)
+            var finished = false
             try {
-                if (shot != null) {
-                    // Let the new screen draw once under the picture before it starts to fade.
-                    androidx.compose.runtime.withFrameNanos { }
-                    transitionProgress.animateTo(
-                        1f,
-                        androidx.compose.animation.core.tween(
-                            MotionScale.ms((data.settings.get(LauncherSettings.WallpaperTransitionMs) * WallpaperTransitions.lengthFactor(style)).toInt()),
-                            easing = WallpaperTransitions.easing(style),
-                        ),
-                    )
+                val value = prepare() ?: run {
+                    watch.finish(scope, "given up (nothing to change to)")
+                    finished = true
+                    return@launch
                 }
+                watch.mark("ready")
+                val style = style ?: data.settings.get(LauncherSettings.WallpaperTransition)
+                transitionStyle = style
+                // 0.16.0: the liquid wipe grows out of the pill.
+                if (style == "pill") transitionOrigin = pillBounds?.center
+                watch.phase = "taking the picture of the screen"
+                val shot = if (style != "none") runCatching { captureHome?.invoke() }.getOrNull() else null
+                transitionProgress.snapTo(0f)
+                transitionShot = shot
+                watch.phase = "the new picture going on screen"
+                commit(value)
+                try {
+                    // The first frame with the new screen (under the old one's picture while the transition plays).
+                    androidx.compose.runtime.withFrameNanos { }
+                    watch.mark("on screen")
+                    watch.phase = "the transition"
+                    if (shot != null) {
+                        transitionProgress.animateTo(
+                            1f,
+                            androidx.compose.animation.core.tween(
+                                MotionScale.ms((data.settings.get(LauncherSettings.WallpaperTransitionMs) * WallpaperTransitions.lengthFactor(style)).toInt()),
+                                easing = WallpaperTransitions.easing(style),
+                            ),
+                        )
+                        watch.mark("transition done")
+                    }
+                } finally {
+                    transitionShot = null
+                    transitionOrigin = null
+                }
+                watch.phase = "writing the files"
+                after(value)
+                watch.mark("written")
+                watch.finish(scope)
+                finished = true
             } finally {
-                transitionShot = null
-                transitionOrigin = null
+                // Cancelled by a newer change: that one is timed instead.
+                if (!finished && switchWatch !== watch) watch.cancel() else if (!finished) watch.finish(scope, "stopped before the end")
             }
-            after(value)
         }
     }
 
@@ -1498,6 +1532,7 @@ class HomeController(
             },
             // 0.16.0 (D202): "When the layout switches" (by default the wallpaper's transition).
             style = data.settings.get(LauncherSettings.LayoutsTransition).takeIf { it != "same" },
+            what = "layout",
         )
     }
 
@@ -1528,6 +1563,7 @@ class HomeController(
                 offerWallpaperUndo(noticeText, noticeDetail, noticeAction)
                 Wallpapers.persist(context, data, prepared)?.let { toast("Could not set the wallpaper: $it") }
             },
+            what = if (noticeAction == LauncherAction.Wallpaper) "shuffle" else "strip",
         )
     }
 
@@ -1642,6 +1678,7 @@ class HomeController(
                     else data.layouts.setWallpaper(layoutId, null)
                 }
             },
+            what = "undo",
         )
     }
 
@@ -2664,6 +2701,12 @@ class HomeController(
     }
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+
+    /** 0.17.0: a glass notice when notices of [kind] show, else a toast, so what happened is always said. */
+    fun noticeOrToast(kind: dev.liquid.launcher.core.common.NoticeKind, text: String, detail: String? = null) {
+        val notices = data.settings.noticeConfig()
+        if (notices.enabled && kind.id in notices.kinds) notice(kind, text, detail) else toast(if (detail != null) "$text. $detail" else text)
+    }
 }
 
 private const val EDGE_DWELL_MS = 650L
@@ -2698,7 +2741,10 @@ class HomeCallbacks(
     val requestContacts: ((Boolean) -> Unit) -> Unit = { it(false) },
     /** Shows the photo picker; the callback gets the picked image or null. */
     val pickImage: ((android.net.Uri?) -> Unit) -> Unit = { it(null) },
-    /** Shows the photo picker for several images; the callback gets them (maybe none). */
+    /**
+     * Shows the photo picker for several pictures and (0.17.0) videos, for the wallpaper library; the callback gets them
+     * (maybe none). [pickImage] stays pictures only.
+     */
     val pickImages: ((List<android.net.Uri>) -> Unit) -> Unit = { it(emptyList()) },
     /** Shows the system folder picker; the callback gets the folder or null. */
     val pickFolder: ((android.net.Uri?) -> Unit) -> Unit = { it(null) },

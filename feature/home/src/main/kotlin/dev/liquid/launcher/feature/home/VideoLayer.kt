@@ -149,7 +149,14 @@ internal fun VideoWallpaperLayer(
             setSeekParameters(SeekParameters.EXACT)
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
+    DisposableEffect(player) {
+        onDispose {
+            // 0.17.0 (D218): measured, as the cause of the lag after a video wallpaper.
+            val t = System.nanoTime()
+            player.release()
+            DebugLog.event("Wallpaper", "video wallpaper: player released on the main thread in ${(System.nanoTime() - t) / 1_000_000} ms")
+        }
+    }
     var videoSize by remember { mutableStateOf(VideoSize.UNKNOWN) }
     var firstFrame by remember { mutableStateOf(false) }
     // A cross-fade where the loop starts again: the last frame, laid over the first ones and fading away.

@@ -1632,6 +1632,35 @@ wait_until 8 resting || true
 if resting; then pass "the video rests while the home screen is away"; else fail "the video rests while the home screen is away"; fi
 adb shell input keyevent KEYCODE_HOME
 sleep 1
+
+# 0.17.0 (D218): from the video wallpaper to a still picture of the wallpaper strip, the switch Med saw freeze. It is
+# timed in the debug log ("Wallpaper switch (strip, from a video): ... longest frame ..."). The emulator draws and
+# decodes in software, so its numbers only compare one build with another, never with the phone.
+section "11d. From a video to a picture: the switch timed"
+SWITCH0=$(grep -c "Wallpaper switch (strip, from a video)" "$LOG" || true)
+switched() { [ "$(grep -c "Wallpaper switch (strip, from a video)" "$LOG" || true)" -gt "$SWITCH0" ]; }
+wait_log "video wallpaper: playing" 10 || true
+adb shell am start -n "$HOME_ACTIVITY" --es dev.liquid.launcher.OPEN wallpaper >/dev/null 2>&1
+wait_screen 11d-strip "Strip picture" 8 || true
+# Let the strip settle before tapping (run 151: a tap on a strip still rising missed).
+sleep 1.5
+dump 11d-strip
+if tap_text 11d-strip "Strip picture"; then
+  wait_until 15 switched || true
+  if switched; then
+    pass "a still picture after a video wallpaper: the switch is timed"
+    grep "Wallpaper switch (strip, from a video)" "$LOG" | tail -1 | sed 's/^/        /'
+    grep -E "video wallpaper: player|live wallpaper: told" "$LOG" | tail -3 | sed 's/^/        /'
+  else
+    fail "a still picture after a video wallpaper: the switch is timed"
+    grep -E "Wallpaper" "$LOG" | tail -8 | sed 's/^/        /'
+  fi
+else
+  fail "the wallpaper strip shows its still pictures (Strip picture)"
+  python3 ci/describe_ui.py "$OUT/11d-strip.xml" 30 | sed 's/^/        /'
+fi
+adb shell input keyevent KEYCODE_HOME
+sleep 1
 }
 
 # date_pos <dump> : the centre of the clock's date ("Tuesday 24 November", the clock's default format).

@@ -201,8 +201,15 @@ object Wallpapers {
         // else replaces it, and the live wallpaper's service is told there is nothing more to play.
         val pickedItem = (prepared.pick as? WallpaperPick.Library)?.item
         val live = pickedItem?.video?.mode == "system"
-        val keepLive = live && VideoWallpapers.isOurLiveWallpaper(context)
-        if (live) VideoWallpapers.writeLiveConfig(context, data, pickedItem) else VideoWallpapers.writeLiveConfig(context, data, null)
+        // 0.17.0 (D218): the live wallpaper's file and broadcast off the main thread, timed (the switch away from it is
+        // one of the steps Med's lag could come from).
+        val (keepLive, liveMs) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val t = System.nanoTime()
+            val ours = VideoWallpapers.isOurLiveWallpaper(context)
+            VideoWallpapers.writeLiveConfig(context, data, pickedItem.takeIf { live })
+            (live && ours) to (System.nanoTime() - t) / 1_000_000
+        }
+        if (live || keepLive || liveMs > 20) DebugLog.event("Wallpaper", "live wallpaper: told what to play in $liveMs ms (off the main thread)" + if (live) ", a video for the phone's wallpaper" else ", nothing (a still picture now)")
         val error = store.persist(prepared.bitmap, lockToo(data), system = if (keepLive) WallpaperStore.SystemWrite.Never else system)
         // A folder's picture picked by hand joins the library; one an automatic change used is kept as a saved copy
         // (0.16.0, D206: until then it was not kept at all), so recents, the layouts and Undo work while its folder cannot

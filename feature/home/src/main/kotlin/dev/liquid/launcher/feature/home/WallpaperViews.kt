@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.kyant.backdrop.Backdrop
 import dev.liquid.launcher.core.common.Frame
 import dev.liquid.launcher.core.data.WallpaperItem
@@ -259,7 +261,9 @@ private fun StripThumb(item: WallpaperItem, current: Boolean, color: Color, cont
                 // A ripple starts from the picture you tapped (0.7.0, D103).
                 controller.transitionOrigin = centre
                 onClick()
-            },
+            }
+            // 0.17.0: what it is, for TalkBack and the emulator test (which taps a still picture after a video).
+            .semantics { contentDescription = "Strip " + (if (item.video != null) "video" else "picture") + if (current) ", current" else "" },
     ) {
         thumb?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         if (item.favourite) {
