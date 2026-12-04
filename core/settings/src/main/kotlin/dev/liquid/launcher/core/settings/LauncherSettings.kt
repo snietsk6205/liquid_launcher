@@ -1018,7 +1018,7 @@ object LauncherSettings {
         key = "drawer.work", default = "tab",
         options = listOf("tab" to "On their own page", "merged" to "Mixed with other apps", "hidden" to "Hidden"),
         title = "Work profile apps",
-        section = "drawer", keywords = "work profile island tab page",
+        section = "drawer", keywords = "work profile vault tab page",
     )
     val DrawerCloseOnLaunch = BoolSetting(
         key = "drawer.closeOnLaunch", default = true,
@@ -2192,11 +2192,13 @@ object LauncherSettings {
             "favourites" to "Favourites",
             "recent" to "Recently used",
             "all" to "Everything in the library",
-            "folders" to "Linked phone folders",
-            "collection" to "This layout's collection",
+            // 0.17.0 (D219): every linked folder (the phone's and the Vault's); a layout's own folder is "This layout's pictures".
+            "folders" to "All linked folders",
+            // 0.17.0 (D219): the layout's source: its collection, phone folder or Vault folder (none: its favourites).
+            "collection" to "This layout's pictures",
         ),
         title = "Change between",
-        section = "wallpaper", keywords = "wallpaper rotation pool favourites folder",
+        section = "wallpaper", keywords = "wallpaper rotation pool favourites folder vault layout source pictures",
     )
     val WallpaperRotationShuffle = BoolSetting(
         key = "wallpaper.rotationShuffle", default = true,
@@ -2238,9 +2240,9 @@ object LauncherSettings {
     val LayoutsOwnCollection = BoolSetting(
         key = "layouts.ownCollection", default = true,
         title = "Each layout has its own collection",
-        summary = "The library opens on the collection of the layout you are in (All is one tap away). Each layout gets one " +
-            "named after it; hold a collection's chip in the library to give it to the layout you are in",
-        section = "wallpaperLayout", keywords = "layout collection library filter per layout",
+        summary = "A new layout gets a collection named after it, where its pictures come from. Any collection, phone folder or " +
+            "Vault folder can be a layout's instead: hold its chip in the library, or choose under Layouts",
+        section = "wallpaperLayout", keywords = "layout collection library filter per layout source folder vault pictures from",
     )
     val LayoutsTransition = ChoiceSetting(
         key = "layouts.transition", default = "same",
@@ -2267,14 +2269,14 @@ object LauncherSettings {
         section = "wallpaperLayout", keywords = "wallpaper tint strength amount layout look",
     )
 
-    // ---- 0.16.0 (D205): folders and Island (Settings › Wallpaper and layouts › Folders and Island) ----
+    // ---- 0.16.0 (D205), 0.17.0 (D219): linked folders, the phone's and Liquid Vault's (Settings › Wallpaper and layouts › Folders and Vault) ----
 
     val WallpaperStripFolders = BoolSetting(
         key = "wallpaper.stripFolders", default = true,
         title = "Newest pictures of your folders in the wallpaper strip",
-        summary = "After your favourites and recent ones, the newest pictures of the folders the layout uses (Island's too); " +
-            "shown from what was last seen there, so the strip opens at once",
-        section = "wallpaperFolders", keywords = "wallpaper strip folders newest island insular",
+        summary = "After your favourites and recent ones, the newest pictures of the layout's folder (of every linked folder, phone " +
+            "and Vault, when its pictures come from elsewhere); shown from what was last seen there, so the strip opens at once",
+        section = "wallpaperFolders", keywords = "wallpaper strip folders newest vault",
     )
     val WallpaperStripFolderCount = IntSetting(
         key = "wallpaper.stripFolderCount", default = 6, min = 3, max = 12, step = 1,
@@ -2525,6 +2527,9 @@ object LauncherSettings {
     val WallpaperLockPicture = TextSetting(key = "wallpaper.lockPicture", default = "", title = "Lock screen picture", section = "state", hidden = true)
     /** 0.16.0 (D202): per-layout wallpapers, recents and collections were set up once. */
     val Migrated0160 = BoolSetting(key = "state.migrated0160", default = false, title = "Wallpaper per layout set up", section = "state", hidden = true)
+
+    /** 0.17.0 (D219): each layout's collection and folders folded into one source, once. */
+    val Migrated0170 = BoolSetting(key = "state.migrated0170", default = false, title = "One picture source per layout set up", section = "state", hidden = true)
 
     // ---- Study companion ----
 
@@ -3142,7 +3147,7 @@ object LauncherSettings {
         WallpaperHomeBlur, WallpaperHomeDim, WallpaperLockToo, WallpaperSystemWrite, WallpaperHistory, WallpaperLibrarySort, WallpaperParallax, WallpaperTransition, WallpaperTransitionMs,
         WallpaperRotation, WallpaperRotationPool, WallpaperRotationShuffle, WallpaperRotationMinutes, WallpaperRotationTimes, LayoutsAutoSave,
         LayoutsOwnWallpaper, LayoutsOwnRecents, LayoutsOwnCollection, LayoutsTransition, WallpaperHomeSaturation, WallpaperHomeTint, WallpaperHomeTintAmount,
-        WallpaperLockMode, WallpaperLockPicture, Migrated0160, WallpaperStripFolders, WallpaperStripFolderCount,
+        WallpaperLockMode, WallpaperLockPicture, Migrated0160, Migrated0170, WallpaperStripFolders, WallpaperStripFolderCount,
         VideoGlass, VideoStillSeconds, VideoPauseSaver, VideoPauseBelow, VideoOnlyCharging, VideoReencode, VideoMaxHeight, VideoMaxFps, VideoMeasured,
         CalendarSize, CalendarView, CalendarMondayFirst, CalendarWeekNumbers, CalendarDensity, CalendarGlass, CalendarCorner, CalendarToday,
         CalendarMarks, CalendarHijri, CalendarDim, CalendarBounce, CalendarHidden, CalendarColours,

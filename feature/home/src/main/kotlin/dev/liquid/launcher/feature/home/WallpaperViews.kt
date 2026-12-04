@@ -158,8 +158,8 @@ internal fun WallpaperStrip(
         val recent = Wallpapers.recent(controller.data, library).filter { !it.favourite }.take(recentCount)
         favourites + recent
     }
-    // 0.16.0 (D205): the newest pictures of the folders the layout uses (Island's too), from what was last seen there, so
-    // the strip opens at once; the folders are read again in the background as it opens.
+    // 0.16.0 (D205): the newest pictures of the layout's folder (0.17.0: or of every linked folder, the Vault's too), from
+    // what was last seen there, so the strip opens at once; the folders are read again in the background as it opens.
     val showFolders by controller.data.settings.derive { get(LauncherSettings.WallpaperStripFolders) to get(LauncherSettings.WallpaperStripFolderCount) }
     val folderPicks = remember(library, showFolders) {
         if (!showFolders.first) emptyList()
@@ -217,9 +217,9 @@ internal fun WallpaperStrip(
                     }
                     items(folderPicks, key = { "f:" + it.second.uri }) { (folder, image) ->
                         FolderStripThumb(image.uri, color, controller) {
-                            // Island paused: its pictures cannot be read now; say so instead of failing.
-                            if (folder.island && dev.liquid.launcher.core.data.IslandProfile.paused(controller.context)) {
-                                controller.notice(dev.liquid.launcher.core.common.NoticeKind.Wallpaper, "Island is paused", "This picture comes back when Island does")
+                            // The Vault paused: its pictures cannot be read now; say so instead of failing.
+                            if (folder.vault && dev.liquid.launcher.core.data.VaultLink.paused(controller.context)) {
+                                controller.notice(dev.liquid.launcher.core.common.NoticeKind.Wallpaper, "Liquid Vault is paused", "This picture comes back when the Vault does")
                                 return@FolderStripThumb
                             }
                             controller.wallpaperStrip = false
@@ -275,7 +275,7 @@ private fun StripThumb(item: WallpaperItem, current: Boolean, color: Color, cont
     }
 }
 
-/** 0.16.0 (D205): a folder's picture in the strip (its thumbnail kept on disk, so it shows while Island is paused). */
+/** 0.16.0 (D205): a folder's picture in the strip (its thumbnail kept on disk, so it shows while the Vault is paused). */
 @Composable
 private fun FolderStripThumb(uri: String, color: Color, controller: HomeController, onClick: () -> Unit) {
     val thumb by produceState<ImageBitmap?>(null, uri) { value = controller.data.wallpapers.thumbnail(android.net.Uri.parse(uri)) }

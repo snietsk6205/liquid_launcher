@@ -96,6 +96,8 @@ class LauncherApp : Application() {
             data.wallpapers.migrate(wallpaper.legacyHistoryDir, wallpaper.currentFile)
             // 0.16.0 (D202, D203): each layout's own wallpaper, recents and collection; the lock screen's choice. Once.
             dev.liquid.launcher.feature.home.Wallpapers.migrate0160(this@LauncherApp, data)
+            // 0.17.0 (D219): each layout's collection and folders become its one picture source. Once.
+            dev.liquid.launcher.feature.home.Wallpapers.migrate0170(data)
         }
         data.apps.start()
         watchScreen()
@@ -134,13 +136,13 @@ class LauncherApp : Application() {
             }
         }
         registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF), android.content.Context.RECEIVER_NOT_EXPORTED)
-        // 0.16.0 (D205): Island's or Insular's work profile paused, back or unlocked: folders of it are read again.
+        // 0.16.0 (D205): the work profile (0.17.0: Liquid Vault's) paused, back or unlocked: its folders are read again.
         val profile = object : android.content.BroadcastReceiver() {
             override fun onReceive(context: android.content.Context, intent: android.content.Intent) {
                 when (intent.action) {
-                    android.content.Intent.ACTION_MANAGED_PROFILE_AVAILABLE -> dev.liquid.launcher.core.data.IslandProfile.changed("back (not paused)")
-                    android.content.Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE -> dev.liquid.launcher.core.data.IslandProfile.changed("paused")
-                    android.content.Intent.ACTION_MANAGED_PROFILE_UNLOCKED -> dev.liquid.launcher.core.data.IslandProfile.changed("unlocked")
+                    android.content.Intent.ACTION_MANAGED_PROFILE_AVAILABLE -> dev.liquid.launcher.core.data.WorkProfile.changed("back (not paused)")
+                    android.content.Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE -> dev.liquid.launcher.core.data.WorkProfile.changed("paused")
+                    android.content.Intent.ACTION_MANAGED_PROFILE_UNLOCKED -> dev.liquid.launcher.core.data.WorkProfile.changed("unlocked")
                 }
             }
         }

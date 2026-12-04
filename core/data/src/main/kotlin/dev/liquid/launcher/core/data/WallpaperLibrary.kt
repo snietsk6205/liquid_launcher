@@ -15,7 +15,9 @@ import dev.liquid.launcher.core.common.DebugLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNames
 import java.io.File
 import java.security.MessageDigest
 
@@ -53,7 +55,7 @@ data class WallpaperItem(
     val collections: List<String> = emptyList(),
     /**
      * 0.16.0 (D206): a saved copy: a folder's picture an automatic change applied, kept (outside the library's folder, out
-     * of backups, not in All) so recents, the layouts and Undo work while its folder cannot be read (Island paused). Picked
+     * of backups, not in All) so recents, the layouts and Undo work while its folder cannot be read (the Vault paused). Picked
      * by hand, made a favourite or put in a collection, it joins the library.
      */
     val saved: Boolean = false,
@@ -155,8 +157,14 @@ data class LinkedFolder(
     val name: String,
     /** Also show the pictures in its sub-folders. */
     val deep: Boolean = false,
-    /** 0.16.0 (D205): the folder is in the work profile (Island, Insular), reached through the system picker's Work tab. */
-    val island: Boolean = false,
+    /**
+     * 0.17.0 (D219): a folder of Liquid Vault ([VaultLink]): it cannot be read while the Vault is paused, and shows under
+     * Vault in the library. Folders linked from the work profile before 0.17.0 (Island's, Insular's: "island" in the file)
+     * are read as Vault folders.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    @JsonNames("island")
+    val vault: Boolean = false,
     /** 0.16.0 (D205): Android keeps the access across restarts (false: only until the phone restarts; link it again then). */
     val kept: Boolean = true,
     /** 0.16.0 (D205): its newest pictures as last read, for the wallpaper strip and while the folder cannot be read. */
@@ -167,7 +175,7 @@ data class LinkedFolder(
 @Serializable
 data class RememberedImage(val uri: String, val name: String = "", val modified: Long = 0)
 
-/** 0.16.0 (D205): what reading a linked folder gave: its pictures, or why it could not be read (Island paused, access gone). */
+/** 0.16.0 (D205): what reading a linked folder gave: its pictures, or why it could not be read (the Vault paused, access gone). */
 data class FolderRead(val images: List<FolderImage>, val unreachable: Boolean = false, val reason: String? = null)
 
 @Serializable
@@ -190,6 +198,15 @@ data class FolderImage(val uri: Uri, val name: String, val modified: Long)
 
 /** The library's rules, kept free of Android so they can be tested. */
 object WallpaperLibraryOps {
+    /**
+     * 0.17.0: a linked folder's name from its tree's document id: "primary:Pictures/Walls" and the Vault's "p:Walls" are
+     * "Walls"; the Vault's top ("root") is "Liquid Vault".
+     */
+    fun folderName(documentId: String, vault: Boolean): String {
+        if (vault && documentId == "root") return "Liquid Vault"
+        return documentId.substringAfterLast(':').substringAfterLast('/').ifBlank { if (vault) "Liquid Vault" else "Folder" }
+    }
+
     /** Adds [item] unless a picture with the same id is there already (then that one is kept). */
     fun add(state: WallpaperLibraryState, item: WallpaperItem): WallpaperLibraryState =
         if (state.items.any { it.id == item.id }) state else state.copy(items = state.items + item)
@@ -738,25 +755,26 @@ class WallpaperLibrary(
     // ---- linked folders ----
 
     /**
-     * Links a folder picked with the system's folder picker and keeps read access across restarts. 0.16.0 (D205): a
-     * folder of the work profile (Island, Insular: the picker's Work tab) is marked so; when Android will not keep the
-     * access across restarts it is still linked while it can be read ([LinkedFolder.kept] false). Everything is logged:
-     * whether Android lets another profile's folder be kept is learned on the phone.
+     * Links a folder picked with the system's folder picker and keeps read access across restarts. 0.17.0 (D219): a
+     * folder of Liquid Vault (its place in the picker, or the work profile's Work tab) is marked so ([LinkedFolder.vault]);
+     * when Android will not keep the access across restarts it is still linked while it can be read ([LinkedFolder.kept]
+     * false). Everything is logged: what Android keeps of another app's or profile's folder is learned on the phone.
      */
     fun addFolder(uri: Uri): LinkedFolder? {
-        val island = ProfileUris.isOtherProfile(uri.authority)
+        // 0.17.0 (D219): a folder of Liquid Vault's place in the picker (or of the work profile's Work tab).
+        val vault = VaultLink.isVault(uri.authority)
         val kept = try {
             context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
             true
         } catch (e: Throwable) {
-            DebugLog.error("Wallpaper", "folder access not kept by Android (${if (island) "work profile" else "this phone"}): $e")
+            DebugLog.error("Wallpaper", "folder access not kept by Android (${if (vault) "Liquid Vault" else "this phone"}): $e")
             false
         }
         return try {
-            val name = DocumentsContract.getTreeDocumentId(uri).substringAfterLast(':').substringAfterLast('/').ifBlank { "Folder" }
-            val folder = LinkedFolder(uri.toString(), name, island = island, kept = kept)
+            val name = WallpaperLibraryOps.folderName(DocumentsContract.getTreeDocumentId(uri), vault)
+            val folder = LinkedFolder(uri.toString(), name, vault = vault, kept = kept)
             store.update { s -> if (s.folders.any { it.uri == folder.uri }) s else s.copy(folders = s.folders + folder) }
-            DebugLog.event("Wallpaper", "folder linked: \"$name\" (${if (island) "work profile, Island" else "this phone"}; access ${if (kept) "kept" else "until the phone restarts"})")
+            DebugLog.event("Wallpaper", "folder linked: \"$name\" (${if (vault) "Liquid Vault, ${uri.authority}" else "this phone"}; access ${if (kept) "kept" else "until the phone restarts"})")
             folder
         } catch (e: Throwable) {
             DebugLog.error("Wallpaper", "linking a folder failed: $e")
@@ -781,13 +799,13 @@ class WallpaperLibrary(
     suspend fun folderImages(folder: LinkedFolder): List<FolderImage> = readFolder(folder).images
 
     /**
-     * 0.16.0 (D205): reads a linked folder: its pictures, newest first, or why it cannot be read (Island paused, access
-     * gone). A good read is remembered ([LinkedFolder.newest]) for the wallpaper strip and for when it cannot be read.
+     * 0.16.0 (D205): reads a linked folder: its pictures, newest first, or why it cannot be read (the Vault paused or
+     * refusing, access gone). A good read is remembered ([LinkedFolder.newest]) for the wallpaper strip and for when it cannot be read.
      */
     suspend fun readFolder(folder: LinkedFolder): FolderRead {
         val result = readFolderNow(folder)
         if (result.unreachable) {
-            DebugLog.event("Wallpaper", "folder \"${folder.name}\" cannot be read (${if (folder.island) "work profile" else "this phone"}): ${result.reason}")
+            DebugLog.event("Wallpaper", "folder \"${folder.name}\" cannot be read (${if (folder.vault) "Liquid Vault" else "this phone"}): ${result.reason}")
             return FolderRead(emptyList(), unreachable = true, reason = result.reason)
         }
         val newest = result.images.take(REMEMBERED).map { RememberedImage(it.uri.toString(), it.name, it.modified) }
@@ -819,7 +837,7 @@ class WallpaperLibrary(
                 val (documentId, depth) = queue.removeFirst()
                 val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId)
                 val cursor = context.contentResolver.query(children, columns, null, null, null)
-                // The folder itself gave nothing back: its provider is not there (Island paused, the profile stopped).
+                // The folder itself gave nothing back: its provider is not there (the Vault paused or locked, the profile stopped).
                 if (cursor == null && first) return@withContext FolderRead(emptyList(), unreachable = true, reason = "no answer from the folder's storage")
                 first = false
                 cursor?.use { c ->
@@ -858,7 +876,7 @@ class WallpaperLibrary(
         val key = uri.toString()
         thumbs.get(key)?.let { return it }
         return withContext(Dispatchers.IO) {
-            // 0.16.0 (D205): kept on disk, so a folder's pictures still show while it cannot be read (Island paused).
+            // 0.16.0 (D205): kept on disk, so a folder's pictures still show while it cannot be read (the Vault paused).
             val cached = File(thumbDir, "u_" + WallpaperLibraryOps.idOf(key.toByteArray()) + ".jpg")
             val bitmap = if (cached.exists()) BitmapFactory.decodeFile(cached.path) else decodeSmall(ImageDecoder.createSource(context.contentResolver, uri))?.also { small ->
                 thumbDir.mkdirs()

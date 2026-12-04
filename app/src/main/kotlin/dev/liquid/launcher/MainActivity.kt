@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
         imagesCallback?.invoke(uris)
         imagesCallback = null
     }
-    // 0.16.0 (D205): "+ Files": Android's file picker (its Work tab reaches Island's or Insular's files when File Shuttle is on).
+    // 0.16.0 (D205): "Files" (the library's + menu): Android's file picker (0.17.0: its "Liquid Vault" place shows the Vault's files).
     private var filesCallback: ((List<android.net.Uri>) -> Unit)? = null
     private val pickDocuments = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         filesCallback?.invoke(uris)
@@ -291,10 +291,11 @@ class MainActivity : ComponentActivity() {
                     callback(emptyList())
                 }
             },
-            pickFolder = { callback ->
+            pickFolder = { start, callback ->
                 folderCallback = callback
                 try {
-                    pickTree.launch(null)
+                    // 0.17.0 (D219): "Vault folder" opens the picker on Liquid Vault's place (where Android allows).
+                    pickTree.launch(start)
                 } catch (e: Exception) {
                     DebugLog.error("App", "folder picker failed: $e")
                     folderCallback = null

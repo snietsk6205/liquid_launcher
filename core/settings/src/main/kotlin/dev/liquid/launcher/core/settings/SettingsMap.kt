@@ -261,7 +261,7 @@ object SettingsMap {
             mapOf(L to listOf("wallpaper.librarySort"), B to listOf("wallpaper.history")),
         ),
         SettingsSurface(
-            "wallpaperLayout", "Per layout", "Each layout's own wallpaper, recents, collection and look; the switch between them", SettingsEntry.WALLPAPER,
+            "wallpaperLayout", "Per layout", "Each layout's own wallpaper, recents, pictures and look; the switch between them", SettingsEntry.WALLPAPER,
             listOf("wallpaperLayout"),
             mapOf(
                 K to listOf("wallpaper.homeSaturation", "wallpaper.homeTint", "wallpaper.homeTintAmount"),
@@ -269,7 +269,7 @@ object SettingsMap {
             ),
         ),
         SettingsSurface(
-            "wallpaperFolders", "Folders and Island", "Linked folders, Island's and Insular's pictures, and what the wallpaper strip shows of them",
+            "wallpaperFolders", "Folders and Vault", "Linked folders of the phone and of Liquid Vault, and what the wallpaper strip shows of them",
             SettingsEntry.WALLPAPER, listOf("wallpaperFolders"),
             mapOf(B to listOf("wallpaper.stripFolders", "wallpaper.stripFolderCount")),
         ),
@@ -283,7 +283,7 @@ object SettingsMap {
             ),
         ),
         SettingsSurface(
-            "layouts", "Layouts", "Home setups to switch between, each with its wallpaper; export and import them", SettingsEntry.WALLPAPER, listOf("layouts"),
+            "layouts", "Layouts", "Home setups to switch between, each with its wallpaper and where its pictures come from; export and import them", SettingsEntry.WALLPAPER, listOf("layouts"),
             mapOf(B to listOf("layouts.autoSave", "layouts.windowFrom", "layouts.windowTo", "layouts.windowDays")),
         ),
         // ---- Motion and feel ----
@@ -367,8 +367,8 @@ object SettingsMap {
             "letter areas circle zone add position place size left right edge swipe letters", "index", SettingsTab.LAYOUT,
         ),
         Editor(
-            "Island and Insular", "Pictures from Island's or Insular's work profile: what the launcher sees, and how to reach them (File Shuttle, or a folder synced with Syncthing)",
-            "island insular work profile file shuttle syncthing folder pictures paused", "wallpaperFolders", SettingsTab.MORE,
+            "Liquid Vault's folders", "Wallpapers from Liquid Vault: whether it is there and paused, your Vault folders, and the access rule it needs",
+            "vault liquid folders work profile paused access rule pictures wallpaper", "wallpaperFolders", SettingsTab.MORE,
         ),
         Editor(
             "Calendars and colours", "Which of the phone's calendars the calendar shows, and the colour of each",

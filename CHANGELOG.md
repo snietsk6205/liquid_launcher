@@ -9,10 +9,43 @@ Versions marked *not published on its own* were built but came to the phone insi
 ## 0.17.0 — 2026-12-04
 
 ### Added
-- "+ Photos" in the wallpaper library also picks videos and GIFs. A video gets its poster, its settings and the
-  re-encode question, as it did from "+ Files".
+- The wallpaper library has three sources at its top: **Library** (Recent, Favourites, All and your collections),
+  **Folders** (the phone folders you linked) and **Vault** (folders of Liquid Vault).
+- Vault folders: "+ Vault folder" opens the folder picker on Liquid Vault's place. Liquid Vault must let the launcher
+  read them: in Liquid Vault › Access rules › Liquid Launcher, set "Vault files" to Folders or All. While the Vault is
+  paused, its folders show the pictures you used from them, and their chips say "Vault paused". When Liquid Vault says
+  no, the folder says which rule to add.
+- Each layout takes its pictures from one place: a collection, a phone folder or a Vault folder. Hold its chip in the
+  library and choose "Use for the layout" (or "Stop using for this layout"), or choose under Settings › Wallpaper and
+  layouts › Layouts, "Wallpapers from". The layout's automatic changes then go through those pictures.
+- Settings › Wallpaper and layouts › Folders and Vault › More: whether Liquid Vault is there and paused, your Vault
+  folders and the layouts using them, the access rule it needs, and a button to link a Vault folder.
+- "Photos & videos" (the library's "+") also picks videos and GIFs. A video gets its poster, its settings and the
+  re-encode question, as it did from "Files".
 - In the library, a video shows ▶ in its corner and a GIF or animated WebP shows "GIF". "Order and filter" has a
   "Videos" filter: any, pictures only, or videos only.
+
+### Changed
+- The pictures of the layout you are in come first in their row, with a small layout mark and "· this layout". The
+  library opens on them when they have pictures.
+- One "+" tile instead of "+ Photos" and "+ Files". It opens a small menu: Photos & videos, Files, Link a folder, Vault
+  folder. "+ Collection" is at the end of the collections.
+- Automatic changes, "Between": "This layout" comes first (the layout's own pictures). "Folders" is every linked
+  folder, the phone's and the Vault's.
+- Your layouts keep what they had. A layout's collection becomes its pictures. A layout whose automatic changes went
+  through the folders it chose now takes its pictures from the first of them. The debug log lists each layout once.
+- Folders linked from the work profile before (Island's, Insular's) are Vault folders now.
+- Adding pictures no longer jumps to All: the library stays on the list you were on. In a collection, they join that
+  collection. In Recent or Favourites, they join your layout's collection (and, in Favourites, become favourites). A
+  notice says how many went where, for example "3 pictures added to "test"".
+- The debug log times every wallpaper or layout change, from the tap to the files written, with its longest frame
+  ("Wallpaper switch (strip, from a video): …").
+
+### Removed
+- Island and Insular: the "Insular's pictures?" chip and its help, the "(Island)" labels, and the "Island and Insular"
+  settings page (Liquid Vault's page replaces it).
+- Choosing several folders for one layout: a layout takes its pictures from one place now. What a layout had chosen
+  stays in its file.
 
 ### Fixed
 - Going from a video wallpaper to a picture (the wallpaper strip, Shuffle, a layout, Undo, Apply) no longer freezes the
@@ -20,13 +53,6 @@ Versions marked *not published on its own* were built but came to the phone insi
   decoder on a thread of its own, so the screen never waits for it. The transition starts from the frame you saw, not
   from the video's poster. One player is kept for the next video.
 - A video or GIF wallpaper now slides with the pages, like a picture. It stayed at the left edge of the wallpaper before.
-
-### Changed
-- Adding pictures no longer jumps to All: the library stays on the list you were on. In a collection, they join that
-  collection. In Recent or Favourites, they join your layout's collection (and, in Favourites, become favourites). A
-  notice says how many went where, for example "3 pictures added to "test"".
-- The debug log times every wallpaper or layout change, from the tap to the files written, with its longest frame
-  ("Wallpaper switch (strip, from a video): …").
 
 ## 0.16.1 — 2026-12-02
 

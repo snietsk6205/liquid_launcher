@@ -1661,6 +1661,61 @@ else
 fi
 adb shell input keyevent KEYCODE_HOME
 sleep 1
+# 0.17.0 (D219): the library's three sources and its one "+". Library, Folders and Vault head the Pictures tab; the "+"
+# tile opens a small menu with the four ways in; Folders and Vault offer to link one. Nothing is linked here (the folder
+# picker is a system screen, and Liquid Vault is not on the emulator): linking is tested on the phone.
+section "11e. The library's sources and its one +"
+adb shell am start -n "$HOME_ACTIVITY" --es dev.liquid.launcher.OPEN wallpaper >/dev/null 2>&1
+wait_screen 11e-strip "Library and more" 8 exact || true
+sleep 1.5
+for try in 1 2; do
+  dump 11e-strip
+  tap_text 11e-strip "Library and more" exact || true
+  wait_screen 11e-lib "Apply" 8 exact || true
+  if on_screen 11e-lib "Apply" exact; then break; fi
+  note "the wallpaper screen did not open from the strip (try $try)"
+done
+if on_screen 11e-lib "Library" exact && on_screen 11e-lib "Folders" exact && on_screen 11e-lib "Vault" exact; then
+  pass "the library shows its three sources: Library, Folders, Vault"
+else
+  fail "the library shows its three sources: Library, Folders, Vault"
+  python3 ci/describe_ui.py "$OUT/11e-lib.xml" 30 | sed 's/^/        /'
+fi
+if tap_text 11e-lib "Add" exact; then
+  wait_screen 11e-add "Vault folder" 6 exact || true
+  if on_screen 11e-add "Photos & videos" exact && on_screen 11e-add "Files" exact && on_screen 11e-add "Link a folder" exact && on_screen 11e-add "Vault folder" exact; then
+    pass "one + opens the four ways in: Photos & videos, Files, Link a folder, Vault folder"
+  else
+    fail "one + opens the four ways in: Photos & videos, Files, Link a folder, Vault folder"
+    python3 ci/describe_ui.py "$OUT/11e-add.xml" 30 | sed 's/^/        /'
+  fi
+  # Back closes the menu only.
+  adb shell input keyevent KEYCODE_BACK
+  wait_gone 11e-add "Link a folder" 6 exact || true
+else
+  fail "the library's + tile (Add)"
+  python3 ci/describe_ui.py "$OUT/11e-lib.xml" 30 | sed 's/^/        /'
+fi
+dump 11e-back
+tap_text 11e-back "Vault" exact || true
+wait_screen 11e-vault "+ Vault folder" 6 exact || true
+if on_screen 11e-vault "+ Vault folder" exact; then
+  pass "Vault lists the Vault's folders and offers + Vault folder"
+else
+  fail "Vault lists the Vault's folders and offers + Vault folder"
+  python3 ci/describe_ui.py "$OUT/11e-vault.xml" 30 | sed 's/^/        /'
+fi
+tap_text 11e-vault "Folders" exact || true
+wait_screen 11e-folders "+ Folder" 6 exact || true
+if on_screen 11e-folders "+ Folder" exact; then
+  pass "Folders lists the phone's folders and offers + Folder"
+else
+  fail "Folders lists the phone's folders and offers + Folder"
+  python3 ci/describe_ui.py "$OUT/11e-folders.xml" 30 | sed 's/^/        /'
+fi
+grep -E "Wallpaper.*(\+ Vault folder|\+ Folder|0\.17\.0: where each layout)" "$LOG" | tail -2 | sed 's/^/        /'
+adb shell input keyevent KEYCODE_HOME
+sleep 1
 }
 
 # date_pos <dump> : the centre of the clock's date ("Tuesday 24 November", the clock's default format).

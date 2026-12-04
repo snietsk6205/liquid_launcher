@@ -192,7 +192,7 @@ private fun PageEditors(surface: String, tab: SettingsTab, store: SettingsStore,
             "Every option of your WM Keyboard theme on every button, chip, pill, sheet and menu, with a live preview, presets, import and export",
         ) { open(Screen.ThemeLab) }
         "wallpaper" to SettingsTab.LOOK -> WallpaperEditor()
-        "wallpaperFolders" to SettingsTab.MORE -> IslandEditor()
+        "wallpaperFolders" to SettingsTab.MORE -> VaultFoldersEditor()
         // 0.16.0 (D209–D211): the calendar's lists.
         "calendar" to SettingsTab.MORE -> CalendarsEditor(store)
         "calendarDays" to SettingsTab.MORE -> {

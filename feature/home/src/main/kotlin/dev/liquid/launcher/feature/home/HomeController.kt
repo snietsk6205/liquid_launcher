@@ -1385,7 +1385,7 @@ class HomeController(
     /** Lets the activity pick an image (photo picker); set by the activity. */
     internal val pickImage: ((android.net.Uri?) -> Unit) -> Unit get() = callbacks.pickImage
     internal val pickImages: ((List<android.net.Uri>) -> Unit) -> Unit get() = callbacks.pickImages
-    internal val pickFolder: ((android.net.Uri?) -> Unit) -> Unit get() = callbacks.pickFolder
+    internal val pickFolder: (android.net.Uri?, (android.net.Uri?) -> Unit) -> Unit get() = callbacks.pickFolder
     internal val pickFiles: ((List<android.net.Uri>) -> Unit) -> Unit get() = callbacks.pickFiles
     internal val pickFont: ((android.net.Uri?) -> Unit) -> Unit get() = callbacks.pickFont
 
@@ -2774,11 +2774,14 @@ class HomeCallbacks(
      * (maybe none). [pickImage] stays pictures only.
      */
     val pickImages: ((List<android.net.Uri>) -> Unit) -> Unit = { it(emptyList()) },
-    /** Shows the system folder picker; the callback gets the folder or null. */
-    val pickFolder: ((android.net.Uri?) -> Unit) -> Unit = { it(null) },
     /**
-     * 0.16.0 (D205): Android's file picker for several pictures (its Work tab reaches Island's or Insular's files when File
-     * Shuttle is on); the callback gets them (maybe none).
+     * Shows the system folder picker, opening at the folder or place given (0.17.0: Liquid Vault's, for "Vault folder";
+     * null: where the picker likes); the callback gets the folder or null.
+     */
+    val pickFolder: (android.net.Uri?, (android.net.Uri?) -> Unit) -> Unit = { _, done -> done(null) },
+    /**
+     * 0.16.0 (D205): Android's file picker for several pictures (0.17.0: its "Liquid Vault" place reaches the Vault's
+     * files, as far as Liquid Vault's rules let the launcher); the callback gets them (maybe none).
      */
     val pickFiles: ((List<android.net.Uri>) -> Unit) -> Unit = { it(emptyList()) },
     /** 0.16.0 (D209): asks only to read the calendars (the calendar from the clock's date); the callback gets the answer. */

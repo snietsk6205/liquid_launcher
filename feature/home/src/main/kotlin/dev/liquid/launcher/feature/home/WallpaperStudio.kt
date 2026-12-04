@@ -39,6 +39,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -87,7 +89,9 @@ import dev.liquid.launcher.core.data.LibrarySort
 import dev.liquid.launcher.core.data.PickerFlow
 import dev.liquid.launcher.core.data.PictureShape
 import dev.liquid.launcher.core.data.WallpaperCollection
+import dev.liquid.launcher.core.data.LayoutSource
 import dev.liquid.launcher.core.data.LinkedFolder
+import dev.liquid.launcher.core.data.VaultLink
 import dev.liquid.launcher.core.data.WallpaperItem
 import dev.liquid.launcher.core.data.WallpaperLibraryOps
 import dev.liquid.launcher.core.designsystem.GlassQuality
@@ -159,8 +163,14 @@ internal class StudioState(store: SettingsStore, currentLook: dev.liquid.launche
     /** "pictures", "look" or "auto". */
     var page by mutableStateOf("pictures")
 
-    /** "recent", "favourites", "all", "col:<collection id>" or a linked folder's uri. */
+    /** "recent", "favourites", "all", "col:<collection id>" or a linked folder's uri ("": none, a source without lists yet). */
     var tab by mutableStateOf("recent")
+
+    /** 0.17.0 (D219): where the lists come from (the first row of Pictures): the library, the phone's folders or the Vault's. */
+    var shelf by mutableStateOf(Shelf.LIBRARY)
+
+    /** 0.17.0: the list last shown in each source, so going back to one finds it where it was. */
+    val shelfTabs = HashMap<Shelf, String>()
 
     /** "home", "drawer" or "search": which screen the preview shows. */
     var surface by mutableStateOf("home")
@@ -229,9 +239,11 @@ internal class StudioState(store: SettingsStore, currentLook: dev.liquid.launche
     var naming by mutableStateOf<Naming?>(null)
     var collectionMenu by mutableStateOf<WallpaperCollection?>(null)
 
-    /** 0.16.0 (D205): a linked folder's menu (which layouts use it, sub-folders, unlink), and the Island how-to. */
+    /** 0.16.0 (D205): a linked folder's menu (0.17.0: the phone's or the Vault's; for the layout, sub-folders, unlink). */
     var folderMenu by mutableStateOf<dev.liquid.launcher.core.data.LinkedFolder?>(null)
-    var islandHelp by mutableStateOf(false)
+
+    /** 0.17.0 (D219): the "+" tile's menu is open (photos and videos, files, a phone folder, a Vault folder). */
+    var addMenu by mutableStateOf(false)
 
     /** How many pictures a delete is about to take away, while it asks first (no Undo without wallpaper notices). */
     var confirmDelete by mutableStateOf<Int?>(null)
@@ -301,6 +313,13 @@ internal class FadeOut(val image: ImageBitmap, val frame: ((Float, Float) -> Fra
 /** 0.16.0 (D198): a collection being named: a new one ([collection] null, then [then] gets it) or one renamed. */
 internal class Naming(val collection: WallpaperCollection?, val then: ((WallpaperCollection) -> Unit)? = null)
 
+/** 0.17.0 (D219): the library's three sources, the first row of Pictures. */
+internal enum class Shelf(val id: String, val label: String) {
+    LIBRARY("library", "Library"),
+    FOLDERS("folders", "Folders"),
+    VAULT("vault", "Vault"),
+}
+
 private fun keyOf(pick: WallpaperPick): String = when (pick) {
     is WallpaperPick.Library -> PickerFlow.keyOfLibrary(pick.item.id)
     is WallpaperPick.External -> PickerFlow.keyOfUri(pick.uri.toString())
@@ -340,11 +359,22 @@ internal fun WallpaperStudio(
     val gridHeight = compactGrid + (expandedGrid - compactGrid) * tall.value
     val currentLayout = layouts.layouts.firstOrNull { it.id == layouts.current }
     LaunchedEffect(currentLayout?.id) { state.forLayout = currentLayout?.wallpaper != null }
-    // 0.16.0 (D202): the library opens on the current layout's collection, when it has pictures (All is one tap away).
+    // 0.16.0 (D202), 0.17.0 (D219): the library opens on the current layout's pictures (its collection, phone folder or
+    // Vault folder) when it has some; All is one tap away.
     LaunchedEffect(Unit) {
         if (controller.sharedPick != null) return@LaunchedEffect
-        val mine = Wallpapers.layoutCollection(data) ?: return@LaunchedEffect
-        if (WallpaperLibraryOps.inCollection(data.wallpapers.get(), mine).isNotEmpty()) state.tab = "col:$mine"
+        when (val source = Wallpapers.layoutSource(data)) {
+            is LayoutSource.Resolved.Collection -> if (WallpaperLibraryOps.inCollection(data.wallpapers.get(), source.collection.id).isNotEmpty()) {
+                state.shelf = Shelf.LIBRARY
+                state.tab = "col:" + source.collection.id
+            }
+            // A folder had pictures the last time it was read (shown as saved copies while it cannot be read).
+            is LayoutSource.Resolved.Folder -> if (source.folder.newest.isNotEmpty()) {
+                state.shelf = if (source.folder.vault) Shelf.VAULT else Shelf.FOLDERS
+                state.tab = source.folder.uri
+            }
+            null -> Unit
+        }
     }
     // 0.16.0: the colour and shape of pictures added before (for sorting and filtering), and deleted pictures whose Undo is long gone.
     LaunchedEffect(Unit) {
@@ -664,18 +694,24 @@ internal fun WallpaperStudio(
         }
     }
 
-    /** 0.16.0 (D205): "+ Files": Android's file picker, whose Work tab reaches Island's or Insular's files (File Shuttle). */
+    /**
+     * 0.16.0 (D205): "Files" (the "+" menu): Android's file picker, whose "Liquid Vault" place reaches the Vault's files
+     * (0.17.0), as far as Liquid Vault's rules let the launcher read them.
+     */
     fun addFiles() {
         controller.pickFiles { uris ->
             if (uris.isEmpty()) return@pickFiles
             scope.launch {
                 state.busy = true
-                val island = uris.count { dev.liquid.launcher.core.data.ProfileUris.isOtherProfile(it.authority) }
+                val fromVault = uris.count { VaultLink.isVault(it.authority) }
                 val added = uris.mapNotNull { controller.importAny(it) }
                 state.busy = false
-                DebugLog.event("Wallpaper", "+ Files: ${added.size} of ${uris.size} picture(s) or video(s) added" + if (island > 0) ", $island from the work profile (Island)" else "")
+                DebugLog.event("Wallpaper", "+ Files: ${added.size} of ${uris.size} picture(s) or video(s) added" + if (fromVault > 0) ", $fromVault from Liquid Vault" else "")
                 if (added.isEmpty()) {
-                    controller.notice(dev.liquid.launcher.core.common.NoticeKind.Wallpaper, "Those pictures could not be read", if (island > 0) "Island may be paused" else null)
+                    controller.notice(
+                        dev.liquid.launcher.core.common.NoticeKind.Wallpaper, "Those pictures could not be read",
+                        if (fromVault > 0) "Liquid Vault may be paused, or not let the launcher read them (its access rules)" else null,
+                    )
                     return@launch
                 }
                 placeImported(added, "files")
@@ -684,22 +720,83 @@ internal fun WallpaperStudio(
         }
     }
 
-    fun linkFolder() {
-        controller.pickFolder { uri ->
+    /**
+     * Links a folder with Android's folder picker: a phone folder, or (0.17.0, D219, [vault]) a folder of Liquid Vault,
+     * the picker opening on its "Liquid Vault" place. Where it lands follows what was picked, whatever was asked.
+     */
+    fun linkFolder(vault: Boolean) {
+        if (vault && !VaultLink.installed(context)) {
+            controller.notice(dev.liquid.launcher.core.common.NoticeKind.Wallpaper, "Liquid Vault is not on this phone", "Its folders show here once it is")
+            return
+        }
+        // Paused, the Vault has no place in the folder picker at all.
+        if (vault && VaultLink.paused(context)) {
+            controller.notice(dev.liquid.launcher.core.common.NoticeKind.Wallpaper, "Liquid Vault is paused", "Its folders can be linked once it is back")
+            return
+        }
+        DebugLog.event("Wallpaper", if (vault) "+ Vault folder: the folder picker opens on Liquid Vault's place" else "+ Folder: the folder picker opens")
+        controller.pickFolder(if (vault) VaultLink.pickerStart() else null) { uri ->
             if (uri == null) return@pickFolder
             val folder = data.wallpapers.addFolder(uri)
             if (folder == null) {
                 controller.toast("That folder could not be opened")
                 return@pickFolder
             }
+            state.shelfTabs[state.shelf] = state.tab
+            state.shelf = if (folder.vault) Shelf.VAULT else Shelf.FOLDERS
             state.tab = folder.uri
-            // 0.16.0 (D205): what Android allowed, in plain words (learned on the phone for Island's folders).
+            // 0.16.0 (D205): what Android allowed, in plain words.
+            val kind = dev.liquid.launcher.core.common.NoticeKind.Wallpaper
             when {
-                folder.island && !folder.kept -> controller.notice(dev.liquid.launcher.core.common.NoticeKind.Wallpaper, "Linked from Island, until the phone restarts", "Android does not keep this folder's access: link it again then")
-                !folder.kept -> controller.notice(dev.liquid.launcher.core.common.NoticeKind.Wallpaper, "Linked until the phone restarts", "Android does not keep this folder's access: link it again then")
-                folder.island -> controller.notice(dev.liquid.launcher.core.common.NoticeKind.Wallpaper, "Linked from Island", "Pictures you use are copied in, so they stay while Island is paused")
+                vault && !folder.vault -> controller.notice(kind, "Linked under Folders", "\"${folder.name}\" is a folder of the phone, not of Liquid Vault")
+                !vault && folder.vault -> controller.notice(kind, "Linked under Vault", "\"${folder.name}\" is a folder of Liquid Vault")
+                !folder.kept -> controller.notice(kind, "Linked until the phone restarts", "Android does not keep this folder's access: link it again then")
+                folder.vault -> controller.notice(kind, "Vault folder linked", "Pictures you use are copied in, so they stay while the Vault is paused")
             }
         }
+    }
+
+    /** 0.17.0 (D219): another source: the list last shown there, else the layout's own, else its first (none: ""). */
+    fun openShelf(shelf: Shelf) {
+        if (state.shelf == shelf) return
+        state.shelfTabs[state.shelf] = state.tab
+        state.shelf = shelf
+        state.sortCard = false
+        state.addMenu = false
+        if (shelf != Shelf.LIBRARY && state.flow.selecting) state.flow = state.flow.endSelecting()
+        val lib = data.wallpapers.get()
+        val source = Wallpapers.layoutSource(data, lib)
+        val vault = shelf == Shelf.VAULT
+        val remembered = state.shelfTabs[shelf]?.takeIf { tab ->
+            when (shelf) {
+                Shelf.LIBRARY -> tab == "recent" || tab == "favourites" || tab == "all" || lib.collections.any { "col:" + it.id == tab }
+                else -> lib.folders.any { it.uri == tab && it.vault == vault }
+            }
+        }
+        state.tab = remembered ?: when (shelf) {
+            Shelf.LIBRARY -> (source as? LayoutSource.Resolved.Collection)?.collection?.id
+                ?.takeIf { WallpaperLibraryOps.inCollection(lib, it).isNotEmpty() }?.let { "col:$it" } ?: "recent"
+            else -> ((source as? LayoutSource.Resolved.Folder)?.folder?.takeIf { it.vault == vault } ?: lib.folders.firstOrNull { it.vault == vault })?.uri ?: ""
+        }
+    }
+
+    /** Unlinks [folder] (its pictures stay where they are); 0.17.0: a layout that took its pictures from it is named. */
+    fun unlinkFolder(folder: LinkedFolder) {
+        data.wallpapers.removeFolder(folder.uri)
+        if (state.tab == folder.uri) state.tab = ""
+        val users = layouts.layouts.filter { it.source == LayoutSource.ofFolder(folder.uri) }.map { it.name }
+        DebugLog.event("Wallpaper", "folder \"${folder.name}\" unlinked" + if (users.isNotEmpty()) " (the pictures of ${users.joinToString()})" else "")
+        controller.noticeOrToast(
+            dev.liquid.launcher.core.common.NoticeKind.Info, "\"${folder.name}\" is no longer linked",
+            if (users.isEmpty()) "Its pictures stay " + (if (folder.vault) "in the Vault" else "on the phone")
+            else users.joinToString { "\"$it\"" } + " took its pictures from it: none of their own until you link it again",
+        )
+    }
+
+    /** 0.17.0 (D219): the layout you are in takes its pictures from [source] (null: none of its own); a notice says so. */
+    fun useForLayout(source: String?) {
+        val layout = currentLayout ?: return
+        controller.notice(dev.liquid.launcher.core.common.NoticeKind.Info, Wallpapers.useForLayout(data, layout.id, source))
     }
 
     /** 0.16.0 (D203): the picture picked (or the current one) becomes the lock screen's own, placed as it is here. */
@@ -833,7 +930,7 @@ internal fun WallpaperStudio(
         controller.wallpaperStudioBack = {
             val back = state.flow.back()
             when {
-                state.islandHelp -> state.islandHelp = false
+                state.addMenu -> state.addMenu = false
                 state.folderMenu != null -> state.folderMenu = null
                 state.confirmDelete != null -> state.confirmDelete = null
                 state.naming != null -> state.naming = null
@@ -855,6 +952,7 @@ internal fun WallpaperStudio(
         DebugLog.event("Wallpaper", "picked what was shared: " + (item.video?.kind ?: "picture"))
         state.flow = state.flow.endSelecting()
         state.page = "pictures"
+        state.shelf = Shelf.LIBRARY
         state.tab = "all"
         // Picked before anything waits (run 150): clearing sharedPick restarts this effect, and a shared video's re-encode
         // question held the list's scroll long enough for the restart to cancel the pick, so Apply had nothing to apply.
@@ -933,11 +1031,13 @@ internal fun WallpaperStudio(
                         addFiles = ::addFiles,
                         linkFolder = ::linkFolder,
                         newCollection = { state.naming = Naming(null) },
+                        openShelf = ::openShelf,
+                        unlinkFolder = ::unlinkFolder,
                         gridHeight = gridHeight,
                     )
                     "look" -> LookPage(state, glass, color, currentLayout?.name, ::setLockPicture)
-                    "video" -> if (videoItem != null) VideoPage(videoItem, color, controller) else AutoPage(data.settings, color)
-                    else -> AutoPage(data.settings, color)
+                    "video" -> if (videoItem != null) VideoPage(videoItem, color, controller) else AutoPage(data, color)
+                    else -> AutoPage(data, color)
                 }
                 if (state.page == "pictures") {
                     Spacer(Modifier.height(10.dp))
@@ -1081,54 +1181,27 @@ internal fun WallpaperStudio(
         )
     }
     state.folderMenu?.let { folder ->
-        val layout = layouts.current?.let { id -> layouts.layouts.firstOrNull { it.id == id } }
         AlertDialog(
             onDismissRequest = { state.folderMenu = null },
-            title = { Text(folder.name) },
+            title = { Text(folder.name + if (folder.vault) " (Liquid Vault)" else "") },
             text = {
                 Column {
-                    // 0.16.0 (D205): which layouts use the folder (none chosen: every layout, as before).
-                    if (layout != null) {
-                        val chosen = layout.folders
-                        val uses = chosen == null || folder.uri in chosen
-                        DialogLine(if (uses) "Used by \"${layout.name}\": tap to stop" else "Not used by \"${layout.name}\": tap to use it") {
-                            val all = library.folders.map { it.uri }
-                            val now = (chosen ?: all).toMutableList()
-                            if (uses) now.remove(folder.uri) else now.add(folder.uri)
-                            // Every folder chosen is the same as none chosen: all of them, as before.
-                            data.layouts.setFolders(layout.id, now.takeIf { it.toSet() != all.toSet() })
-                            state.folderMenu = null
-                        }
+                    // 0.17.0 (D219): the layout you are in takes its pictures from this folder, or stops.
+                    LayoutSourceLine(currentLayout, LayoutSource.ofFolder(folder.uri)) { source ->
+                        state.folderMenu = null
+                        useForLayout(source)
                     }
                     DialogLine(if (folder.deep) "Sub-folders: shown (tap to hide)" else "Sub-folders: hidden (tap to show)") {
                         data.wallpapers.setFolderDeep(folder.uri, !folder.deep)
                         state.folderMenu = null
                     }
-                    DialogLine("Unlink the folder (its pictures stay on the phone)") {
-                        data.wallpapers.removeFolder(folder.uri)
-                        if (state.tab == folder.uri) state.tab = "recent"
+                    DialogLine("Unlink the folder (its pictures stay " + (if (folder.vault) "in the Vault)" else "on the phone)")) {
                         state.folderMenu = null
+                        unlinkFolder(folder)
                     }
                 }
             },
             confirmButton = { TextButton(onClick = { state.folderMenu = null }) { Text("Close") } },
-        )
-    }
-    if (state.islandHelp) {
-        val app = remember { dev.liquid.launcher.core.data.IslandProfile.appName(context) ?: "Island" }
-        AlertDialog(
-            onDismissRequest = { state.islandHelp = false },
-            title = { Text("$app's pictures") },
-            text = {
-                Text(
-                    "\"+ Files\" and \"+ Folder\" open Android's file picker. If $app has File Shuttle and it is on, the picker shows a " +
-                        "Work tab next to Personal: pick there. Pictures you use are copied into the launcher, so the wallpaper stays " +
-                        "while $app is paused.\n\nIf the Work tab never shows (some versions of Insular have no File Shuttle), keep your " +
-                        "wallpapers in an ordinary folder, or sync a folder from $app to the phone with Syncthing, and link that folder. " +
-                        "Hold a folder's chip to choose which layouts use it.",
-                )
-            },
-            confirmButton = { TextButton(onClick = { state.islandHelp = false }) { Text("Got it") } },
         )
     }
     state.collectionMenu?.let { collection ->
@@ -1141,14 +1214,10 @@ internal fun WallpaperStudio(
                         state.collectionMenu = null
                         state.naming = Naming(collection)
                     }
-                    // 0.16.0 (D202): a collection can be given to the layout you are in.
-                    val layout = layouts.current?.let { id -> layouts.layouts.firstOrNull { it.id == id } }
-                    if (layout != null && data.settings.get(LauncherSettings.LayoutsOwnCollection) && layout.collection != collection.id) {
-                        DialogLine("The collection of \"${layout.name}\"") {
-                            state.collectionMenu = null
-                            data.layouts.setCollection(layout.id, collection.id)
-                            controller.notice(dev.liquid.launcher.core.common.NoticeKind.Info, "\"${collection.name}\" is the collection of \"${layout.name}\"")
-                        }
+                    // 0.17.0 (D219): the layout you are in takes its pictures from this collection, or stops.
+                    LayoutSourceLine(currentLayout, LayoutSource.ofCollection(collection.id)) { source ->
+                        state.collectionMenu = null
+                        useForLayout(source)
                     }
                     DialogLine("Remove the collection (its pictures stay)") {
                         state.collectionMenu = null
@@ -1188,47 +1257,86 @@ private fun PicturesPage(
     peek: (WallpaperPick) -> Unit,
     addPhotos: () -> Unit,
     addFiles: () -> Unit,
-    linkFolder: () -> Unit,
+    linkFolder: (vault: Boolean) -> Unit,
     newCollection: () -> Unit,
+    openShelf: (Shelf) -> Unit,
+    unlinkFolder: (LinkedFolder) -> Unit,
     gridHeight: androidx.compose.ui.unit.Dp,
 ) {
     val data = controller.data
-    // 0.16.0: the three lists first, easy to see, with the order and filter card and Select on the right.
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy((6 * themeGap).dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy((6 * themeGap).dp)) {
-            TabChip("Recent", state.tab == "recent", color) { state.tab = "recent" }
-            TabChip("Favourites", state.tab == "favourites", color) { state.tab = "favourites" }
-            TabChip("All", state.tab == "all", color) { state.tab = "all" }
+    val layoutsNow by data.layouts.state.collectAsState()
+    val layout = layoutsNow.current?.let { id -> layoutsNow.layouts.firstOrNull { it.id == id } }
+    // 0.17.0 (D219): what the layout you are in takes its pictures from: first in its row, marked.
+    val source = remember(layout?.source, library) { LayoutSource.resolve(layout?.source, library) }
+    val mineCollection = (source as? LayoutSource.Resolved.Collection)?.collection
+    val mineFolder = (source as? LayoutSource.Resolved.Folder)?.folder
+    val shelf = state.shelf
+    val vaultShelf = shelf == Shelf.VAULT
+    // The Vault paused: read again when the work profile is paused, back or unlocked.
+    val profileTick by dev.liquid.launcher.core.data.WorkProfile.changes.collectAsState()
+    val vaultPaused = remember(profileTick) { VaultLink.paused(controller.context) }
+    // A list that does not belong to the source shown (a folder removed, a collection gone): its first list instead.
+    LaunchedEffect(shelf, state.tab, library.folders, library.collections) {
+        val tab = state.tab
+        val fits = when (shelf) {
+            Shelf.LIBRARY -> tab == "recent" || tab == "favourites" || tab == "all" || library.collections.any { "col:" + it.id == tab }
+            else -> tab == "" && library.folders.none { it.vault == vaultShelf } || library.folders.any { it.uri == tab && it.vault == vaultShelf }
         }
-        val filtering = state.family != null || state.shape != null || state.kind != null || state.sort != LibrarySort.NEWEST
-        IconChip(LauncherIcons.Sort, "Order and filter", state.sortCard || filtering, color) { state.sortCard = !state.sortCard }
-        IconChip(LauncherIcons.CheckCircle, "Select", state.flow.selecting, color) {
-            state.flow = if (state.flow.selecting) state.flow.endSelecting() else state.flow.startSelecting()
-            state.collectionChooser = false
-        }
+        if (!fits) state.tab = if (shelf == Shelf.LIBRARY) "recent" else library.folders.firstOrNull { it.vault == vaultShelf }?.uri ?: ""
     }
-    // Collections (0.16.0, D198), then the linked folders, then making either.
+    // Row 1 (0.17.0, D219): the three sources.
+    Segmented(Shelf.entries.map { it.id to it.label }, shelf.id, color) { id -> openShelf(Shelf.entries.first { it.id == id }) }
+    // Row 2: the lists of that source, the layout's own first; the order and filter card and Select at the end.
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+        Modifier.fillMaxWidth().padding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy((6 * themeGap).dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 0.16.0 (D202): the current layout's collection first.
-        val mine = Wallpapers.layoutCollection(data)
-        for (collection in library.collections.sortedBy { if (it.id == mine) 0 else 1 }) {
-            TabChip(collection.name, state.tab == "col:" + collection.id, color, onLongClick = { state.collectionMenu = collection }) { state.tab = "col:" + collection.id }
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy((6 * themeGap).dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (shelf == Shelf.LIBRARY) {
+                if (mineCollection != null) {
+                    TabChip(mineCollection.name, state.tab == "col:" + mineCollection.id, color, mark = true, onLongClick = { state.collectionMenu = mineCollection }) {
+                        state.tab = "col:" + mineCollection.id
+                    }
+                }
+                TabChip("Recent", state.tab == "recent", color) { state.tab = "recent" }
+                TabChip("Favourites", state.tab == "favourites", color) { state.tab = "favourites" }
+                TabChip("All", state.tab == "all", color) { state.tab = "all" }
+                for (collection in library.collections) {
+                    if (collection.id == mineCollection?.id) continue
+                    TabChip(collection.name, state.tab == "col:" + collection.id, color, onLongClick = { state.collectionMenu = collection }) { state.tab = "col:" + collection.id }
+                }
+                TabChip("+ Collection", false, color) { newCollection() }
+            } else {
+                val note = if (vaultShelf && vaultPaused) "Vault paused" else null
+                val mine = mineFolder?.takeIf { it.vault == vaultShelf }
+                if (mine != null) {
+                    TabChip(mine.name, state.tab == mine.uri, color, mark = true, note = note, onLongClick = { state.folderMenu = mine }) { state.tab = mine.uri }
+                }
+                for (folder in library.folders) {
+                    if (folder.vault != vaultShelf || folder.uri == mine?.uri) continue
+                    TabChip(folder.name, state.tab == folder.uri, color, note = note, onLongClick = { state.folderMenu = folder }) { state.tab = folder.uri }
+                }
+                TabChip(if (vaultShelf) "+ Vault folder" else "+ Folder", false, color) { linkFolder(vaultShelf) }
+            }
         }
-        for (folder in library.folders) {
-            TabChip(if (folder.island) "${folder.name} (Island)" else folder.name, state.tab == folder.uri, color, onLongClick = { state.folderMenu = folder }) { state.tab = folder.uri }
+        if (shelf == Shelf.LIBRARY) {
+            val filtering = state.family != null || state.shape != null || state.kind != null || state.sort != LibrarySort.NEWEST
+            IconChip(LauncherIcons.Sort, "Order and filter", state.sortCard || filtering, color) { state.sortCard = !state.sortCard }
+            IconChip(LauncherIcons.CheckCircle, "Select", state.flow.selecting, color) {
+                state.flow = if (state.flow.selecting) state.flow.endSelecting() else state.flow.startSelecting()
+                state.collectionChooser = false
+            }
         }
-        TabChip("+ Collection", false, color) { newCollection() }
-        TabChip("+ Folder", false, color) { linkFolder() }
-        val islandApp = remember { dev.liquid.launcher.core.data.IslandProfile.appName(controller.context) }
-        if (islandApp != null) TabChip("$islandApp's pictures?", false, color) { state.islandHelp = true }
     }
-    androidx.compose.animation.AnimatedVisibility(state.sortCard) {
+    androidx.compose.animation.AnimatedVisibility(state.sortCard && shelf == Shelf.LIBRARY) {
         SortCard(state, color, data.settings)
     }
-    val folder = library.folders.firstOrNull { it.uri == state.tab }
+    val folder = if (shelf == Shelf.LIBRARY) null else library.folders.firstOrNull { it.uri == state.tab && it.vault == vaultShelf }
     if (folder != null) {
         // What can be done with the linked folder, in plain sight above its pictures.
         Row(
@@ -1239,11 +1347,7 @@ private fun PicturesPage(
             TabChip(if (folder.deep) "Sub-folders: shown" else "Sub-folders: hidden", folder.deep, color) {
                 data.wallpapers.setFolderDeep(folder.uri, !folder.deep)
             }
-            TabChip("Remove folder", false, color) {
-                data.wallpapers.removeFolder(folder.uri)
-                state.tab = "recent"
-                controller.toast("\"${folder.name}\" is no longer linked. Its pictures stay on the phone")
-            }
+            TabChip("Unlink", false, color) { unlinkFolder(folder) }
         }
     }
     Spacer(Modifier.height(10.dp))
@@ -1253,50 +1357,96 @@ private fun PicturesPage(
     val pickedUri = shownKey?.takeIf { it.startsWith("uri:") }?.removePrefix("uri:")
     // 0.10.4: taller (two rows and a bit; it was one and a half), and the sheet's handle pulls it up further.
     Box(Modifier.fillMaxWidth().height(if (folder != null) gridHeight - 44.dp else gridHeight)) {
-        if (folder != null) {
-            FolderGrid(folder, pickedUri, color, controller, state.grid("folder:" + folder.uri), choose, peek, library)
-        } else {
-            val layoutsNow by data.layouts.state.collectAsState()
-            val items = remember(library, layoutsNow.current, state.tab, state.sort, state.family, state.shape, state.kind) { shownItems(state, library, data) }
-            val selecting = state.flow.selecting
-            val selection = state.flow.selection
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
-                // 0.16.0 (D197): the list keeps its place while a picture is placed (the sheet steps aside and comes back).
-                state = state.grid("tab:" + state.tab),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item(key = "add") { AddThumb(color, LauncherIcons.Add, "Photos", addPhotos) }
-                // 0.16.0 (D205): Android's file picker (its Work tab: Island's and Insular's files, with File Shuttle).
-                item(key = "files") { AddThumb(color, LauncherIcons.Folder, "Files", addFiles) }
-                itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
-                    val key = PickerFlow.keyOfLibrary(item.id)
-                    LibraryThumb(
-                        item, index, item.id == pickedId && !selecting, if (selecting) key in selection else null, color, controller,
-                        onHold = { peek(WallpaperPick.Library(item)) },
-                    ) { choose(WallpaperPick.Library(item)) }
-                }
-            }
-            if (items.isEmpty()) {
-                val filtered = state.family != null || state.shape != null || state.kind != null
+        when {
+            folder != null -> FolderGrid(folder, pickedUri, color, controller, state.grid("folder:" + folder.uri), choose, peek, library)
+            shelf != Shelf.LIBRARY -> {
+                // 0.17.0 (D219): a source with nothing linked yet says how to start.
+                val installed = remember { VaultLink.installed(controller.context) }
                 val text = when {
-                    filtered -> "No picture here matches the filter. \"Order and filter\" above clears it."
-                    state.tab == "favourites" -> "Select pictures, or use the heart below, to make them favourites."
-                    state.tab.startsWith("col:") -> "Select pictures and add them to this collection."
-                    state.tab == "recent" -> null
-                    else -> "Add photos with +, or link a folder."
+                    !vaultShelf -> "Link a folder of the phone with \"+ Folder\": its pictures show here as they are there, and a layout can take its pictures from it."
+                    !installed -> "Liquid Vault is not on this phone. Once it is, its folders can be linked here."
+                    vaultPaused -> "Liquid Vault is paused: its place shows in the folder picker once it is back."
+                    else -> "Link a folder of Liquid Vault with \"+ Vault folder\" (the picker opens on its place). " + VaultLink.RULE + "."
                 }
-                if (text != null) {
-                    Text(
-                        text,
-                        modifier = Modifier.align(Alignment.Center).padding(top = 60.dp, start = 12.dp, end = 12.dp),
-                        style = TextStyle(fontFamily = HomeTheme.font, color = color.copy(alpha = 0.75f), fontSize = 13.sp),
-                    )
+                Text(
+                    text,
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = 12.dp),
+                    style = TextStyle(fontFamily = HomeTheme.font, color = color.copy(alpha = 0.75f), fontSize = 13.sp),
+                )
+            }
+            else -> {
+                val items = remember(library, layoutsNow.current, layout?.source, state.tab, state.sort, state.family, state.shape, state.kind) { shownItems(state, library, data) }
+                val selecting = state.flow.selecting
+                val selection = state.flow.selection
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    // 0.16.0 (D197): the list keeps its place while a picture is placed (the sheet steps aside and comes back).
+                    state = state.grid("tab:" + state.tab),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    // 0.17.0 (D219): one "+" for every way in, in a small menu.
+                    item(key = "add") {
+                        Box {
+                            AddThumb(color, LauncherIcons.Add, "Add") { state.addMenu = true }
+                            DropdownMenu(expanded = state.addMenu, onDismissRequest = { state.addMenu = false }) {
+                                AddMenuItem(LauncherIcons.Image, "Photos & videos") {
+                                    state.addMenu = false
+                                    addPhotos()
+                                }
+                                AddMenuItem(LauncherIcons.Pages, "Files") {
+                                    state.addMenu = false
+                                    addFiles()
+                                }
+                                AddMenuItem(LauncherIcons.Folder, "Link a folder") {
+                                    state.addMenu = false
+                                    linkFolder(false)
+                                }
+                                AddMenuItem(LauncherIcons.Lock, "Vault folder") {
+                                    state.addMenu = false
+                                    linkFolder(true)
+                                }
+                            }
+                        }
+                    }
+                    itemsIndexed(items, key = { _, it -> it.id }) { index, item ->
+                        val key = PickerFlow.keyOfLibrary(item.id)
+                        LibraryThumb(
+                            item, index, item.id == pickedId && !selecting, if (selecting) key in selection else null, color, controller,
+                            onHold = { peek(WallpaperPick.Library(item)) },
+                        ) { choose(WallpaperPick.Library(item)) }
+                    }
+                }
+                if (items.isEmpty()) {
+                    val filtered = state.family != null || state.shape != null || state.kind != null
+                    val text = when {
+                        filtered -> "No picture here matches the filter. \"Order and filter\" above clears it."
+                        state.tab == "favourites" -> "Select pictures, or use the heart below, to make them favourites."
+                        state.tab.startsWith("col:") -> "Select pictures and add them to this collection, or add new ones with +."
+                        state.tab == "recent" -> null
+                        else -> "Add photos, videos or files with +, or link a folder."
+                    }
+                    if (text != null) {
+                        Text(
+                            text,
+                            modifier = Modifier.align(Alignment.Center).padding(top = 60.dp, start = 12.dp, end = 12.dp),
+                            style = TextStyle(fontFamily = HomeTheme.font, color = color.copy(alpha = 0.75f), fontSize = 13.sp),
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/** 0.17.0 (D219): one line of the "+" menu. */
+@Composable
+private fun AddMenuItem(icon: Int, label: String, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label, style = TextStyle(fontFamily = HomeTheme.font, fontSize = 15.sp)) },
+        leadingIcon = { LauncherIcon(icon, contentDescription = null, size = 20.dp) },
+        onClick = onClick,
+    )
 }
 
 /** 0.16.0: order (newest, most used, colour) and the colour and shape filters. */
@@ -1437,8 +1587,8 @@ private fun FolderGrid(
     peek: (WallpaperPick) -> Unit,
     library: dev.liquid.launcher.core.data.WallpaperLibraryState,
 ) {
-    // 0.16.0 (D205): read again when Island's work profile is paused, back or unlocked.
-    val profileTick by dev.liquid.launcher.core.data.IslandProfile.changes.collectAsState()
+    // 0.16.0 (D205): read again when the work profile (0.17.0: Liquid Vault's) is paused, back or unlocked.
+    val profileTick by dev.liquid.launcher.core.data.WorkProfile.changes.collectAsState()
     val read by produceState<dev.liquid.launcher.core.data.FolderRead?>(null, folder.uri, folder.deep, profileTick) {
         value = null
         value = controller.data.wallpapers.readFolder(folder)
@@ -1450,15 +1600,19 @@ private fun FolderGrid(
     }
     if (result.unreachable) {
         // Never an error: what is kept of it (pictures used from it, saved copies) and why the rest is not there now.
-        val paused = folder.island && dev.liquid.launcher.core.data.IslandProfile.paused(controller.context)
+        val paused = folder.vault && VaultLink.paused(controller.context)
+        // 0.17.0 (D219): Liquid Vault said no: it has no access rule for the launcher (or one without this folder).
+        val refused = folder.vault && VaultLink.refused(result.reason)
+        val again = if (folder.vault) "\"+ Vault folder\"" else "\"+ Folder\""
         val kept = remember(library, folder.name) { library.items.filter { it.folder == folder.name }.sortedByDescending { maxOf(it.lastUsed, it.added) } }
         Column {
             Text(
                 when {
-                    paused -> "Island is paused, showing saved copies."
-                    folder.island -> "Island's folder cannot be read now (Island locked or File Shuttle off?), showing saved copies."
-                    !folder.kept -> "Android no longer gives access to this folder (it lasts until a restart): link it again with + Folder."
-                    else -> "This folder cannot be read now (moved, or its storage is gone): link it again with + Folder if it moved."
+                    paused -> "Liquid Vault is paused, showing saved copies."
+                    refused -> "Liquid Vault does not let the launcher read this folder. " + VaultLink.RULE + ". Saved copies meanwhile."
+                    !folder.kept -> "Android no longer gives access to this folder (it lasts until a restart): link it again with $again."
+                    folder.vault -> "The Vault's folder cannot be read now (the Vault locked?), showing saved copies."
+                    else -> "This folder cannot be read now (moved, or its storage is gone): link it again with $again if it moved."
                 },
                 modifier = Modifier.padding(bottom = 8.dp),
                 style = TextStyle(fontFamily = HomeTheme.font, color = color.copy(alpha = 0.85f), fontSize = 13.sp),
@@ -1893,20 +2047,39 @@ private fun TintRow(value: String, color: Color, onPick: (String) -> Unit) {
 // ---- automatic changes ----
 
 @Composable
-private fun AutoPage(settings: SettingsStore, color: Color) {
+private fun AutoPage(data: dev.liquid.launcher.core.data.LauncherData, color: Color) {
+    val settings = data.settings
     // Read so the page follows its own changes.
     val values by settings.values.collectAsState()
     values.size
+    val layouts by data.layouts.state.collectAsState()
+    val library by data.wallpapers.state.collectAsState()
     PageLabel("Change automatically", color)
     Segmented(
         listOf("off" to "Off", "unlock" to "Each unlock", "daily" to "Daily"),
         settings.get(LauncherSettings.WallpaperRotation), color,
     ) { settings.set(LauncherSettings.WallpaperRotation, it) }
     PageLabel("Between", color)
+    // 0.17.0 (D219): the layout's own pictures first (its collection, phone folder or Vault folder); "Folders": all of them.
+    val pool = settings.get(LauncherSettings.WallpaperRotationPool)
     Segmented(
-        listOf("favourites" to "Favourites", "recent" to "Recent", "all" to "All", "folders" to "Folders"),
-        settings.get(LauncherSettings.WallpaperRotationPool), color,
+        listOf("collection" to "This layout", "favourites" to "Favourites", "recent" to "Recent", "all" to "All", "folders" to "Folders"),
+        pool, color,
     ) { settings.set(LauncherSettings.WallpaperRotationPool, it) }
+    val layout = layouts.current?.let { id -> layouts.layouts.firstOrNull { it.id == id } }
+    val source = LayoutSource.resolve(layout?.source, library)
+    val explain = when (pool) {
+        "collection" -> when {
+            layout == null -> "No layout yet, so your favourites."
+            source == null -> "\"${layout.name}\" has no pictures of its own yet, so its favourites: hold a collection or folder in Pictures and choose \"Use for the layout\"."
+            else -> "\"${layout.name}\" takes its pictures from the ${source.kind} \"${source.name}\"."
+        }
+        "folders" -> "Every linked folder, the phone's and the Vault's."
+        else -> null
+    }
+    if (explain != null) {
+        Text(explain, modifier = Modifier.padding(top = 6.dp), style = TextStyle(fontFamily = HomeTheme.font, color = color.copy(alpha = 0.7f), fontSize = 12.sp))
+    }
     ToggleRow("Shuffle", settings.get(LauncherSettings.WallpaperRotationShuffle), color) { settings.set(LauncherSettings.WallpaperRotationShuffle, it) }
     PageLabel("Transition when the wallpaper or layout changes", color)
     Segmented(
@@ -1963,21 +2136,44 @@ internal fun Segmented(options: List<Pair<String, String>>, selected: String, co
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TabChip(label: String, on: Boolean, color: Color, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun TabChip(
+    label: String,
+    on: Boolean,
+    color: Color,
+    /** 0.17.0 (D219): the layout you are in takes its pictures from it: a layout icon, an outline, "· this layout". */
+    mark: Boolean = false,
+    /** 0.17.0 (D219): a short word after the name ("Vault paused"). */
+    note: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val trailing = listOfNotNull("this layout".takeIf { mark }, note).joinToString(" · ").ifEmpty { null }
     if (LocalControls.current?.theme != null) {
-        ThemeChip(label, on, height = 32.dp, onLongClick = onLongClick, onClick = onClick)
+        ThemeChip(
+            label, on, height = 32.dp, icon = if (mark) LauncherIcons.Pages else null, trailing = trailing?.let { "· $it" },
+            onLongClick = onLongClick, onClick = onClick,
+        )
         return
     }
-    Box(
+    val shape = RoundedCornerShape(50)
+    Row(
         Modifier
             .height(32.dp)
-            .clip(RoundedCornerShape(50))
+            .clip(shape)
             .background(color.copy(alpha = if (on) 0.22f else 0.06f))
+            .then(if (mark) Modifier.border(1.5.dp, color.copy(alpha = 0.75f), shape) else Modifier)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (mark) {
+            LauncherIcon(LauncherIcons.Pages, contentDescription = null, tint = color, size = 14.dp)
+            Spacer(Modifier.width(5.dp))
+        }
         Text(label, maxLines = 1, style = TextStyle(fontFamily = HomeTheme.font, color = color, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal))
+        if (trailing != null) {
+            Text(" · $trailing", maxLines = 1, style = TextStyle(fontFamily = HomeTheme.font, color = color.copy(alpha = 0.7f), fontSize = 11.sp))
+        }
     }
 }
 
@@ -2018,6 +2214,23 @@ private fun ToggleRow(label: String, checked: Boolean, color: Color, onChange: (
 @Composable
 private fun DialogLine(label: String, onClick: () -> Unit) {
     Text(label, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp), style = TextStyle(fontSize = 16.sp))
+}
+
+/**
+ * 0.17.0 (D219): the line of a chip's menu that gives the layout you are in its pictures from [source], or takes them
+ * back; always there (without a layout, it says how to get one).
+ */
+@Composable
+private fun LayoutSourceLine(layout: dev.liquid.launcher.core.data.SavedLayout?, source: String, onChoose: (String?) -> Unit) {
+    when {
+        layout == null -> Text(
+            "Use for a layout: save a layout first",
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            style = TextStyle(fontSize = 16.sp, color = androidx.compose.material3.LocalContentColor.current.copy(alpha = 0.5f)),
+        )
+        layout.source == source -> DialogLine("Stop using for this layout") { onChoose(null) }
+        else -> DialogLine("Use for the layout \"${layout.name}\"") { onChoose(source) }
+    }
 }
 
 @Composable

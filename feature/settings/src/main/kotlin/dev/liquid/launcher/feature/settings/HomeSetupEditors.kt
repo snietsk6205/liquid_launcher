@@ -5,6 +5,8 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -428,6 +430,9 @@ internal fun LayoutsAndBackupEditor() {
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf<String?>(null) }
+    // 0.17.0 (D219): the layout whose "Wallpapers from" is being chosen.
+    var choosingFor by remember { mutableStateOf<String?>(null) }
+    val library by data.wallpapers.state.collectAsState()
 
     val exportLayout = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val id = exporting ?: return@rememberLauncherForActivityResult
@@ -461,6 +466,14 @@ internal fun LayoutsAndBackupEditor() {
                         "${layout.layout.pages.size} page(s)" + if (layout.wallpaper != null) ", own wallpaper" else "",
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    // 0.17.0 (D219): where its pictures come from; tap to choose.
+                    val from = dev.liquid.launcher.core.data.LayoutSource.resolve(layout.source, library)
+                    Text(
+                        "Wallpapers from: " + (from?.let { "${it.name} (${it.kind})" } ?: "none of its own (its favourites)"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { choosingFor = layout.id }.padding(vertical = 4.dp),
+                    )
                 }
                 TextButton(onClick = {
                     exporting = layout.id
@@ -486,6 +499,17 @@ internal fun LayoutsAndBackupEditor() {
         }
     }
 
+    choosingFor?.let { id ->
+        val layout = state.layouts.firstOrNull { it.id == id }
+        if (layout == null) {
+            choosingFor = null
+            return@let
+        }
+        LayoutSourceDialog(layout, library, onDismiss = { choosingFor = null }) { source ->
+            choosingFor = null
+            message = dev.liquid.launcher.core.data.LayoutPictures.use(data, layout.id, source)
+        }
+    }
     message?.let { text ->
         AlertDialog(
             onDismissRequest = { message = null },
@@ -493,6 +517,56 @@ internal fun LayoutsAndBackupEditor() {
             confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } },
         )
     }
+}
+
+/**
+ * 0.17.0 (D219): where [layout]'s pictures come from: none, one of the collections, a phone folder or a Vault folder (the
+ * same choice as holding a chip in the wallpaper library). Its automatic changes go through what is chosen.
+ */
+@Composable
+private fun LayoutSourceDialog(
+    layout: dev.liquid.launcher.core.data.SavedLayout,
+    library: dev.liquid.launcher.core.data.WallpaperLibraryState,
+    onDismiss: () -> Unit,
+    onChoose: (String?) -> Unit,
+) {
+    val LS = dev.liquid.launcher.core.data.LayoutSource
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("\"${layout.name}\": wallpapers from") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                @Composable
+                fun line(label: String, source: String?) {
+                    val on = layout.source == source || (source == null && LS.resolve(layout.source, library) == null)
+                    Text(
+                        (if (on) "✓  " else "     ") + label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.fillMaxWidth().clickable { onChoose(source) }.padding(vertical = 10.dp),
+                    )
+                }
+                @Composable
+                fun heading(text: String) {
+                    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp))
+                }
+                line("None of its own (its favourites)", null)
+                if (library.collections.isNotEmpty()) heading("Collections")
+                for (c in library.collections) line(c.name, LS.ofCollection(c.id))
+                val phone = library.folders.filter { !it.vault }
+                if (phone.isNotEmpty()) heading("Phone folders")
+                for (f in phone) line(f.name, LS.ofFolder(f.uri))
+                val vault = library.folders.filter { it.vault }
+                if (vault.isNotEmpty()) heading("Vault folders")
+                for (f in vault) line(f.name, LS.ofFolder(f.uri))
+                Text(
+                    "Its automatic changes go through what you choose. Folders are linked in the wallpaper library (Folders, Vault).",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
 
 /** Presets, font import and theme files. The theme's options are listed below this card. */
