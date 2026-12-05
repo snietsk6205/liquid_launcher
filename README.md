@@ -8,6 +8,8 @@ Kotlin, Jetpack Compose, Material 3 Expressive motion, liquid glass, everything 
 
 ## Status
 
+0.17.0: the wallpaper library in three sources (Library, Folders, Vault) with one "+", the layout's own set first; each layout takes its pictures from one collection, phone folder or Liquid Vault folder; videos and GIFs from Photos; no freeze going from a video to a picture (the player on its own thread); Island and Insular out, Liquid Vault in; Settings › Keyboard chooses where the keyboard's pictures go (Pictures/Liquid Launcher, a hidden folder, another folder) (D217–D220).
+
 0.16.1: a change (a moved icon, a tag, a saved layout or wallpaper) is saved the moment the home screen or Settings leaves the screen, so nothing is lost when Android closes the launcher; fixes from an outside review of the code (D216).
 
 0.16.0: the wallpaper library sorts, filters, selects and peeks, with Undo after a change; each layout has its own wallpaper, recents, collection, look and automatic changes; pictures from Island or Insular and folders per layout; video, GIF and animated WebP wallpapers under the glass; the liquid calendar grows out of the clock's date (month, week strip, agenda, year heatmap, a liquid blob on the day picked, Tunisia's holidays, the ESSAI school year with countdowns pinned under the clock); Settings › Calendar.

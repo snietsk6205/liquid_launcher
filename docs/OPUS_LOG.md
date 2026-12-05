@@ -767,3 +767,143 @@ smoother, controllable bounce for search; build and push. Few tokens: nothing un
 | `HomeController.kt`, `PillMorph.kt`, settings | `searchSpring`, `askCalendar`; Search → Bounce, Speed, Liquid stretch | D118 |
 
 Not verified on a phone: the widget's look over the search screen's blur, and the new spring's feel.
+
+## Entry 21: 0.17.0, the wallpaper library in three sources, videos from Photos, no freeze leaving a video, the keyboard's pictures out of the gallery (2026-12-04 to 12-05)
+
+**Asked by Med:** the brief now in `docs/NEXT_SESSION_PROMPT.md` (four steps, each a gate: typecheck, CI green,
+changelog, log), with "i m planing to do these modifications on my liquid launcher what do you think , if it is good
+can you do it". My answer: a good plan in a good order (the small fixes first, the lag measured before it is fixed, the
+library's model before its look, the keyboard last). Done in that order on the branch `ccr-fb1692aa-5r879i`, from main
+at 0.16.1. Since 0.13.1 the work was logged in `docs/FABLE_LOG.md`; this entry continues it here, and FABLE_LOG's last
+section points here.
+
+| Step | State | Decision | CI |
+|---|---|---|---|
+| 1a. Videos and GIFs from "+ Photos" (`ImageAndVideo` through `importAny`: poster, settings, the re-encode question), ▶ and "GIF" on thumbnails, a "Videos" filter | Done | D217 | run 158 green |
+| 1b. Adding pictures stays on the list: a collection gets them; Recent and Favourites put them in the layout's collection (Favourites also makes them favourites); one notice ("3 pictures added to "test"") | Done | D217 | run 158 green |
+| 2. The freeze going from a video to a picture: measured first, then the player on its own thread, the video hidden as the new picture goes on screen, the player stopped (not released) and reused, GIFs stopped; the video now slides with the pages | Done; the ~100 ms target is for the phone to confirm (below) | D218 | run 159 green |
+| 3. Library · Folders · Vault, one "+" tile, the layout's set first and marked, "Use for the layout", one picture source per layout (migrated), Vault folders, Island and Insular out | Done | D219 | run 160: only the check failed (below); run 161 green |
+| 4a. Where the keyboard's pictures go: Pictures/Liquid Launcher, hidden from galleries, another folder; a move deletes the old pictures | Done, with the hidden place changed (below) | D220 | run 162 |
+| 4b. Pictures by URI, through the Vault | A plan only, as asked: `docs/KEYBOARD_PICTURES_BY_URI.md` | D220 | none |
+| Release | 0.17.0 | | run 163 |
+
+**Step 4: Android refuses the `.nomedia`, so "hidden" is a hidden folder.** The brief asked for the same folder with a
+`.nomedia` file. Android does not let an app make one there: since Android 11 an app may put only pictures in Pictures/.
+In AOSP's MediaProvider (android14-release), `insertFileIfNecessaryForFuse` → `getContentUriForFile` sends a file that is
+no picture to the videos' table, whose MIME check throws, and the file system answers EPERM; MediaStore refuses it too.
+This is Android, not MagicOS. A folder whose name starts with a dot hides exactly as a `.nomedia` does
+(`FileUtils.shouldFileBeHidden`: its files get the media type "none", and galleries list photos only), and an app may
+make one in Pictures through the file system. So "Hidden from galleries" is now Pictures/.Liquid Launcher, written by
+path. The catch, which the brief foresaw: the same rule hides the pictures from every app that reads photos with the
+Photos permission, WM Keyboard among them. Only All files access lets WM Keyboard read there. So the launcher refuses
+the hidden folder while WM Keyboard has no All files access, says why in Settings, the log and a notice, and shows a
+button to Android's All files access screen when WM Keyboard asks for that permission. With access, the launcher tests
+the folder (a hand-over from it, WM Keyboard's answer, and Med's Yes/No on the Keyboard page) and moves the pictures
+back on a failure. There is no way to hide pictures from galleries alone: a gallery and WM Keyboard read the same list
+of photos. The real fix is 4b (no photo at all). Until then, "Another folder…" plus hiding that album in the gallery
+app also works, if the gallery can hide albums.
+
+**Step 3's first run (160) failed in the check only.** 11d ends with Home; the redirect brings the launcher back about
+a second later as a Home press, which closed the strip 11e had just opened. 11e now brings the home screen forward,
+lets it settle and asks for the strip again on a second try (run 161: the five 11e checks pass).
+
+**Step 2's timings (emulator only: compare builds with them, not the phone).** The line is "Wallpaper switch (strip,
+from a video): …", from the tap to the files written:
+
+| Measure | Before (run 158) | After (run 159) | Runs 160 / 161 |
+|---|---|---|---|
+| ready | +1100 ms | +792 ms | +650 / +743 ms |
+| on screen | +2068 ms | +1601 ms | +1398 / +1634 ms |
+| transition done | +3292 ms | +2883 ms | +2373 / +2749 ms |
+| files written | +4131 ms | +3463 ms | +2865 / +3507 ms |
+| longest frame | 749 ms ("getting the new picture ready") | 666 ms (same step) | 583 / 633 ms |
+| frames over 100 ms | 13 | 11 | 10 / 11 |
+| the player | released on the main thread in 62 and 99 ms | stopped on its own thread in 18 ms (built there in 153 ms) | stopped in 0 ms (reused) |
+
+The other switches went from longest frames of 1099, 933, 1199 (Undo) and 1116 ms ("writing the files") to 1016, 749,
+799 and 599 ms, and the "writing the files" frame is gone. The emulator draws everything in software (every frame of
+its home screen is 250 to 750 ms), so these numbers only show the order changed: the player no longer stops on the
+main thread, and the picture no longer waits for it. Whether every frame is under ~100 ms on the HONOR is for its own
+log to say: the same "Wallpaper switch (strip, from a video)" line, and "video wallpaper: stopped on its own thread in
+N ms (the video left the screen; the screen did not wait)".
+
+### To test on the phone (debug log on: Settings › System › Debug log)
+
+**Step 1, the library's "+"**
+1. In the wallpaper screen, tap "+" › Photos & videos and pick two pictures and a short video. The video asks about
+   re-encoding (as from Files) and shows ▶ in the grid; a GIF shows "GIF".
+2. Order and filter › Videos: "videos only" shows only the video; "pictures only" hides it.
+3. Open a collection (e.g. "test") and add three pictures: the library stays on "test", they are in it, and the notice
+   says "3 pictures added to "test"".
+4. From Recent (with "Each layout has its own collection" on): they go to the layout's collection. From Favourites:
+   the same, and they are favourites.
+
+**Step 2, leaving a video**
+1. Set a video wallpaper and go home.
+2. Pick a still picture from the strip ("Library and more"): no freeze, and the transition starts from the video's
+   frame you saw. Do the same with Shuffle, a layout change, Undo and Apply.
+3. With a video wider than the screen, swipe between pages: it slides with them now.
+4. Send the "Wallpaper switch (…)" and "video wallpaper: stopped on its own thread …" lines.
+
+**Step 3, the library and the Vault**
+1. After the update, the log has one line "0.17.0: where each layout's pictures come from: …", one entry per layout.
+   Switch through your layouts: each keeps its wallpaper; in the library, the layout's set is the first chip of its
+   row, with the layout mark and "· this layout".
+2. In Liquid Vault › Access rules › Liquid Launcher, set "Vault files" to Folders or All.
+3. Library › Vault › "+ Vault folder": the folder picker should open on Liquid Vault's place (tell me if it opens
+   elsewhere). Pick a folder with pictures: it shows under Vault. Without the rule, the folder says which rule to add.
+4. Hold the Vault folder's chip › "Use for the layout "…"": it comes first with "· this layout", and Automatic's
+   "Between" says "This layout".
+5. Pause Liquid Vault: the folder shows the pictures you used from it, its chip says "Vault paused", and "+ Vault
+   folder" says the Vault is paused. Resume it: the folder reads again.
+6. Settings › Wallpaper and layouts › Layouts: "Wallpapers from" shows each layout's source; change one there and see
+   the library follow. Your work-profile folders (Insular's) are under Vault now.
+
+**Step 4, the keyboard's pictures** (Settings › Keyboard › Look, "Where the keyboard's pictures go"; for each place,
+change the wallpaper three times and after each change look in the gallery and at the keys)
+1. Pictures/Liquid Launcher: the gallery shows the two pictures, as before; the keys follow.
+2. Another folder…: the folder name below it is "Keyboard" (change it if you like). Step 3 of the page then asks for
+   "Liquid wallpaper 1 (Keyboard)" and "Liquid wallpaper 2 (Keyboard)": add both. The gallery shows Pictures/Keyboard
+   and no longer Pictures/Liquid Launcher; the keys follow. The two old themes can be deleted in WM Keyboard › Themes.
+3. Hidden from galleries: without All files access for WM Keyboard the page says why and nothing moves (with the
+   button "WM Keyboard's All files access" if WM Keyboard asks for it). With it: add the two "(.Liquid Launcher)"
+   themes, tap the field on the page to open the keyboard, and answer "do the keys show your wallpaper?". The gallery
+   shows no keyboard picture; the keys follow. "No" puts the pictures back, with a notice.
+4. Send the "Keyboard: pictures' place …" lines (and "test of the hidden folder: …" if you tried it).
+
+### What the launcher needs from Liquid Vault
+
+- **Now:** the access rule (Liquid Vault › Access rules › Liquid Launcher › "Vault files": Folders or All). Without it
+  the Vault answers "Liquid Vault refused: …", which the folder turns into the rule to add.
+- **Phase 5** (a signature-permission API), in the order the launcher would use it: a listing of the Vault's folders
+  (id, name, picture count, last change), so "+ Vault folder" needs no picker; reads of a folder's pictures by id or
+  path, with no persistable grant for a profile restart to drop; a change signal when a folder's files change; the
+  pause and lock state as a query and a broadcast, instead of the work profile's quiet mode; and, for 4b, maybe a
+  folder shared with WM Keyboard only. The seam is `core/data/.../VaultLink.kt` (authority, picker start, the rule,
+  refused, paused); `LinkedFolder.vault` stays the mark.
+
+### Known limits
+
+- A layout takes its pictures from one place. A layout that went through several chosen folders now takes the first
+  (the migration's line says which); the old list stays in its file.
+- Vault folders go through Android's folder picker until Phase 5. A locked Vault (not paused) reads as refused or
+  silent, and the folder shows its saved copies.
+- Hidden from galleries works only for a WM Keyboard with All files access. Each place has its own two themes in WM
+  Keyboard, which keeps the path a theme was added with.
+- Step 2's numbers are the emulator's.
+
+### Questions for Med
+
+1. One picture source per layout: is that right, or should a layout mix several folders again?
+2. Does WM Keyboard ask for All files access (Android's Settings › Apps › Special app access › All files access lists it
+   if it does)? If not, the hidden folder cannot work for it. Would you rather change WM Keyboard (4b, or All files
+   access), or keep the pictures in "Another folder…" and hide that album in your gallery app?
+3. Does "+ Vault folder" open the picker on Liquid Vault's place on MagicOS, or on the phone's storage?
+4. For 4b: will you change WM Keyboard to read `content://` backgrounds (`docs/KEYBOARD_PICTURES_BY_URI.md`), or ask
+   for it?
+5. What do the phone's switch timings say: the "Wallpaper switch (strip, from a video)" line, and the step its longest
+   frame names?
+
+**Exact next step:** install 0.17.0 (Settings › System › Updates), follow the four test lists above with the debug log on, and
+send the log (the lines named above) with your answers. If a frame of the video switch is still over ~100 ms, the line
+names its step; start there.

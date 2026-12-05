@@ -6,7 +6,7 @@ Updates screen shows it before you install, and the launcher shows it once after
 
 Versions marked *not published on its own* were built but came to the phone inside the next release.
 
-## 0.17.0 — 2026-12-04
+## 0.17.0 — 2026-12-05
 
 ### Added
 - The wallpaper library has three sources at its top: **Library** (Recent, Favourites, All and your collections),

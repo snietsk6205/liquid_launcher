@@ -1881,3 +1881,10 @@ written chain of look overrides. Deferred by Med: keystore and update checksums.
 **Exact next step:** read the "Start: data ready on the main thread" line in Med's next log. If the launcher's data
 takes more than about 50 ms there, read the six files in parallel before building the stores (no store may start from
 an empty document: a write before its file is read would lose data).
+
+## Session 2026-12-04: 0.17.0, logged in OPUS_LOG.md
+
+Med's brief for 0.17.0 (the wallpaper library in three sources, videos from Photos, the freeze leaving a video, where
+the keyboard's pictures go) is now `docs/NEXT_SESSION_PROMPT.md`. Its session is logged in `docs/OPUS_LOG.md`, Entry 21:
+what was done (D217 to D220), the step 2 timings, what to test on the phone, what the launcher needs from Liquid Vault,
+and the questions for Med.

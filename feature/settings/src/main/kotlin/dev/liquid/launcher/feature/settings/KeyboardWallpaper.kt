@@ -252,7 +252,7 @@ object KeyboardWallpaper {
         // 0.17.0 (D220): a place asked for and not moved to yet (a backup restored, the app stopped meanwhile): moved first.
         val before = place(settings)
         val asked = KeyboardPicturePlace.chosen(settings.get(LauncherSettings.KeyboardWallpaperPlace), settings.get(LauncherSettings.KeyboardWallpaperFolder), before).place
-        if (asked != null && asked != before) applyPlaceLocked(context, settings, "before a hand-over", test = false)
+        if (asked != null && asked != before) applyPlaceLocked(context, settings, "before a hand-over", test = false, handOver = false)
         val place = place(settings)
         val picture = picture(context, settings) ?: return "no picture: the wallpaper is not the launcher's own (set one in the launcher's wallpaper screen)"
         val shown = settings.get(LauncherSettings.KeyboardWallpaperSlot).coerceIn(0, SLOTS - 1)
@@ -354,7 +354,9 @@ object KeyboardWallpaper {
     suspend fun applyPlace(context: Context, settings: SettingsStore, why: String): String? =
         lock.withLock { applyPlaceLocked(context, settings, why, test = true) }
 
-    private suspend fun applyPlaceLocked(context: Context, settings: SettingsStore, why: String, test: Boolean, notify: Boolean = true): String? {
+    private suspend fun applyPlaceLocked(
+        context: Context, settings: SettingsStore, why: String, test: Boolean, notify: Boolean = true, handOver: Boolean = true,
+    ): String? {
         val from = place(settings)
         val chosen = KeyboardPicturePlace.chosen(settings.get(LauncherSettings.KeyboardWallpaperPlace), settings.get(LauncherSettings.KeyboardWallpaperFolder), from)
         val to = chosen.place ?: run {
@@ -420,7 +422,7 @@ object KeyboardWallpaper {
         settings.set(LauncherSettings.KeyboardWallpaperPlaceCheck, summary)
         // 3. Hidden: tested now, from the hidden folder. Elsewhere a hand-over says which themes WM Keyboard has.
         if (to.hidden && test) return checkHidden(context, settings, to, why)
-        if (on && notify && WmKeyboard.installed(context)) {
+        if (on && handOver && WmKeyboard.installed(context)) {
             settings.set(LauncherSettings.KeyboardWallpaperLast, followLocked(context, settings, "after the move"))
         }
         return summary
@@ -490,7 +492,7 @@ object KeyboardWallpaper {
     /** Hidden did not work (WM Keyboard or Med said so): the pictures go back to Pictures/Liquid Launcher. */
     private suspend fun fallBack(context: Context, settings: SettingsStore, reason: String): String {
         settings.set(LauncherSettings.KeyboardWallpaperPlace, KeyboardPicturePlace.PICTURES)
-        val moved = applyPlaceLocked(context, settings, "back from the hidden folder", test = false, notify = false)
+        val moved = applyPlaceLocked(context, settings, "back from the hidden folder", test = false, notify = false, handOver = false)
         val now = place(settings)
         val text = if (now.hidden) {
             "Hidden from galleries did not work ($reason), and the pictures could not go back: $moved"
