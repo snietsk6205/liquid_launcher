@@ -18,4 +18,18 @@ object KeyboardWallpaperThemes {
 
     /** WM Keyboard took the theme, but its automatic light and dark pair shows another one. */
     fun automaticWins(answer: String?): Boolean = answer?.contains("automatic theme is on", ignoreCase = true) == true
+
+    private val pictureWords = Regex("background|picture|image|photo|file", RegexOption.IGNORE_CASE)
+    private val failWords = Regex(
+        "could ?n[o']t|can ?n[o']t|cannot|failed|not found|no such|missing|denied|not allowed|no access|unreadable|not readable|does ?n[o']t exist",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * 0.17.0 (D220): WM Keyboard's answer says it could not load the theme's background picture (a word for the picture
+     * and a word for failing, in the same answer). Its answers name what went wrong in words; one about the picture means
+     * the place the launcher wrote it is out of its reach.
+     */
+    fun backgroundFailed(answer: String?): Boolean =
+        answer != null && !missing(answer) && pictureWords.containsMatchIn(answer) && failWords.containsMatchIn(answer)
 }

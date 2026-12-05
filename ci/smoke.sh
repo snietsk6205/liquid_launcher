@@ -1725,6 +1725,96 @@ fi
 grep -E "Wallpaper.*(\+ Vault folder|\+ Folder|0\.17\.0: where each layout)" "$LOG" | tail -2 | sed 's/^/        /'
 adb shell input keyevent KEYCODE_HOME
 sleep 1
+# 0.17.0 (D220): where the keyboard's pictures go. WM Keyboard is not on the emulator, but Settings writes both pictures
+# as soon as "Your wallpaper behind the keys" is on, so the moves are real: Pictures/Liquid Launcher, hidden from
+# galleries (a .nomedia; what Android then lists as photos is noted: the phone repeats the test with WM Keyboard),
+# another folder of Pictures (the old pictures deleted), and back.
+section "11f. Where the keyboard's pictures go"
+# As in 11e: the redirect's late return after Home must not land on Settings.
+settle_home 11f-home
+KB_DIR="/sdcard/Pictures/Liquid Launcher"
+KB_HIDDEN="/sdcard/Pictures/.Liquid Launcher"
+KB_OTHER="/sdcard/Pictures/Keyboard"
+# kb_files <dir> : the keyboard's pictures in <dir>, on one line.
+kb_files() { adb shell "ls -a '$1' 2>/dev/null" | tr -d '\r' | grep -E "^keyboard-wallpaper-[12]\.jpg$" | sort | tr '\n' ' '; }
+# kb_photos <relative path> : how many of the keyboard's pictures there Android lists as photos (what galleries read).
+kb_photos() {
+  adb shell "content query --uri content://media/external/images/media --projection _display_name --where \"relative_path='$1' AND _display_name LIKE 'keyboard-wallpaper-%'\"" 2>/dev/null | grep -c "Row:" || true
+}
+# kb_rows <relative path> : the keyboard pictures' rows among all files there, with their media type (1: a photo, 0: none).
+kb_rows() {
+  adb shell "content query --uri content://media/external/file --projection _display_name:media_type --where \"relative_path='$1' AND _display_name LIKE 'keyboard-wallpaper-%'\"" 2>/dev/null | tr -d '\r' | sed 's/^Row: [0-9]* //' | tr '\n' ';'
+}
+# kb_page <name> <key> : Settings › Keyboard › Look, at the row of <key>.
+kb_page() {
+  adb shell am start --activity-clear-task -n "$SETTINGS_ACTIVITY" --es screen "page:keyboard:look:$2" >/dev/null 2>&1
+  wait_screen "$1" "Where the keyboard's pictures go" 10 exact || true
+}
+# kb_place <name> <option> <log pattern> : chooses <option> under "Where the keyboard's pictures go", waits for the move.
+kb_place() {
+  kb_page "$1" keyboard.wallpaperPlace
+  if tap_text "$1" "Where the keyboard's pictures go" exact; then
+    wait_screen "$1-dlg" "$2" 6 exact || true
+    tap_text "$1-dlg" "$2" exact || note "the option \"$2\" could not be tapped"
+    wait_log "$3" 15
+  else
+    note "the row \"Where the keyboard's pictures go\" could not be tapped"
+    python3 ci/describe_ui.py "$OUT/$1.xml" 30 | sed 's/^/        /'
+  fi
+}
+kb_page 11f-page keyboard.wallpaper
+if tap_text 11f-page "Your wallpaper behind the keys" exact; then
+  wait_log "both pictures written in Pictures/Liquid Launcher" 15
+else
+  note "the switch \"Your wallpaper behind the keys\" could not be tapped"
+fi
+NOW=$(kb_files "$KB_DIR")
+if echo "$NOW" | grep -q "keyboard-wallpaper-1.jpg keyboard-wallpaper-2.jpg"; then
+  pass "the keyboard's two pictures are written in Pictures/Liquid Launcher"
+else
+  fail "the keyboard's two pictures are written in Pictures/Liquid Launcher (found: ${NOW:-nothing})"
+fi
+note "Android lists $(kb_photos 'Pictures/Liquid Launcher/') of them as photos (galleries show them)"
+# Hidden (D220): Pictures/.Liquid Launcher, made through the file system. WM Keyboard is not on the emulator, so nothing
+# refuses the move; what is checked is what galleries see.
+kb_place 11f-hide "Hidden from galleries" "test of the hidden folder"
+NOW=$(kb_files "$KB_HIDDEN")
+OLD=$(kb_files "$KB_DIR")
+if echo "$NOW" | grep -q "keyboard-wallpaper-1.jpg keyboard-wallpaper-2.jpg" && [ -z "$OLD" ]; then
+  pass "hidden from galleries: the pictures move to Pictures/.Liquid Launcher, the visible ones are deleted"
+else
+  fail "hidden from galleries: the pictures move to Pictures/.Liquid Launcher, the visible ones are deleted (hidden: ${NOW:-nothing}; visible: ${OLD:-nothing})"
+fi
+PHOTOS=$(kb_photos 'Pictures/.Liquid Launcher/')
+if [ "$PHOTOS" = "0" ]; then
+  pass "hidden from galleries: Android lists none of the hidden pictures as photos, so no gallery shows them"
+else
+  fail "hidden from galleries: Android lists none of the hidden pictures as photos (it lists $PHOTOS)"
+fi
+note "the hidden pictures among all files: $(kb_rows 'Pictures/.Liquid Launcher/')"
+kb_place 11f-move "Another folder…" "pictures' place: now Pictures/Keyboard"
+NOW=$(kb_files "$KB_OTHER")
+OLD=$(kb_files "$KB_HIDDEN")
+if echo "$NOW" | grep -q "keyboard-wallpaper-1.jpg keyboard-wallpaper-2.jpg" && [ -z "$OLD" ]; then
+  pass "another folder: the pictures move to Pictures/Keyboard, the hidden ones are deleted"
+else
+  fail "another folder: the pictures move to Pictures/Keyboard, the hidden ones are deleted (new: ${NOW:-nothing}; hidden: ${OLD:-nothing})"
+fi
+adb shell "ls -d '$KB_HIDDEN' 2>/dev/null" | grep -q "Liquid" && note "the empty hidden folder is still there" || note "the empty hidden folder is gone"
+kb_place 11f-back "Pictures/Liquid Launcher" "pictures' place: now Pictures/Liquid Launcher in"
+NOW=$(kb_files "$KB_DIR")
+OLD=$(kb_files "$KB_OTHER")
+if echo "$NOW" | grep -q "keyboard-wallpaper-1.jpg keyboard-wallpaper-2.jpg" && [ -z "$OLD" ]; then
+  pass "back to Pictures/Liquid Launcher: the pictures follow, Pictures/Keyboard is emptied"
+else
+  fail "back to Pictures/Liquid Launcher: the pictures follow, Pictures/Keyboard is emptied (now: ${NOW:-nothing}; old: ${OLD:-nothing})"
+fi
+grep -E "Keyboard: (pictures' place|wallpaper behind the keys: both)" "$LOG" | tail -10 | sed 's/^/        /'
+# The switch off again, as it was.
+kb_page 11f-off keyboard.wallpaper
+tap_text 11f-off "Your wallpaper behind the keys" exact || true
+adb shell input keyevent KEYCODE_HOME
+sleep 1
 }
 
 # date_pos <dump> : the centre of the clock's date ("Tuesday 24 November", the clock's default format).

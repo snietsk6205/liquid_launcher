@@ -2042,6 +2042,45 @@ object LauncherSettings {
         key = "state.keyboardWallpaperThemes", default = "",
         title = "Keyboard wallpaper themes WM Keyboard has", section = "state", hidden = true,
     )
+    /**
+     * 0.17.0 (D220): where the two pictures WM Keyboard reads go (`KeyboardPicturePlace`). Until 0.16.1 always
+     * Pictures/Liquid Launcher, which put them in the gallery at every wallpaper.
+     */
+    val KeyboardWallpaperPlace = ChoiceSetting(
+        key = "keyboard.wallpaperPlace", default = "pictures",
+        options = listOf(
+            "pictures" to "Pictures/Liquid Launcher",
+            "hidden" to "Hidden from galleries",
+            "custom" to "Another folder\u2026",
+        ),
+        title = "Where the keyboard's pictures go",
+        summary = "The two pictures WM Keyboard reads behind its keys. Pictures/Liquid Launcher: your gallery shows them. Hidden " +
+            "from galleries: Pictures/.Liquid Launcher, which no gallery lists; WM Keyboard can read it only with All files access, " +
+            "so the launcher checks that first and tests it (if the keys lose the picture, it comes back and the launcher says " +
+            "so). Another folder: the folder of Pictures named below. Each place has its own two themes to add in WM Keyboard",
+        section = "keyboard", keywords = "keyboard wallpaper pictures folder gallery hidden nomedia photos where place all files access",
+    )
+    val KeyboardWallpaperFolder = TextSetting(
+        key = "keyboard.wallpaperFolder", default = "Keyboard", placeholder = "Keyboard",
+        title = "Folder of Pictures for the keyboard's pictures",
+        summary = "Used with \"Another folder\u2026\": a folder inside Pictures, made if needed (a / for a folder inside a folder)",
+        section = "keyboard", keywords = "keyboard wallpaper pictures folder name another",
+    )
+    /** 0.17.0 (D220): where the pictures are now ("pictures", "hidden", "custom:<folder>"; empty: Pictures/Liquid Launcher). */
+    val KeyboardWallpaperPlaceNow = TextSetting(
+        key = "state.keyboardWallpaperPlace", default = "",
+        title = "Where the keyboard's pictures are", section = "state", hidden = true,
+    )
+    /** 0.17.0 (D220): what the last check of the place found, for Settings (and whether Med saw the picture on the keys). */
+    val KeyboardWallpaperPlaceCheck = TextSetting(
+        key = "state.keyboardWallpaperPlaceCheck", default = "",
+        title = "The keyboard pictures' place, last check", section = "state", hidden = true,
+    )
+    /** 0.17.0 (D220): Med's answer to "do the keys show your wallpaper?" in a hidden folder ("yes", "no"; empty: not asked). */
+    val KeyboardWallpaperHiddenSeen = TextSetting(
+        key = "state.keyboardWallpaperHiddenSeen", default = "",
+        title = "Keyboard picture seen from a hidden folder", section = "state", hidden = true,
+    )
 
     /** 0.11.2: the heights the keyboard opened at lately (px, newest last); search's field waits at the lowest. */
     val SearchKeyboardOpenings = StringListSetting(
@@ -3143,6 +3182,7 @@ object LauncherSettings {
         SearchFindSettings, SearchFindContacts, SearchFindEvents, SearchFindNotes, SearchFindCards, SearchContactsAsked, SearchField, SearchOpenKeyboard, SearchBlur, SearchDim, SearchHomeScale,
         SearchClaude, SearchClaudeTarget, SearchClipboard, SearchEngine, SearchKeyboardHeight, SearchKeyboardOpenings, WallpaperSheetTall,
         KeyboardWallpaper, KeyboardWallpaperLook, KeyboardWallpaperSlot, KeyboardWallpaperLast, KeyboardWallpaperThemes,
+        KeyboardWallpaperPlace, KeyboardWallpaperFolder, KeyboardWallpaperPlaceNow, KeyboardWallpaperPlaceCheck, KeyboardWallpaperHiddenSeen,
         HomeMenuSetup, HomeMenuActions, HomeMenuLabels, HomeMenuSink,
         WallpaperHomeBlur, WallpaperHomeDim, WallpaperLockToo, WallpaperSystemWrite, WallpaperHistory, WallpaperLibrarySort, WallpaperParallax, WallpaperTransition, WallpaperTransitionMs,
         WallpaperRotation, WallpaperRotationPool, WallpaperRotationShuffle, WallpaperRotationMinutes, WallpaperRotationTimes, LayoutsAutoSave,

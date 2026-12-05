@@ -24,6 +24,16 @@ Versions marked *not published on its own* were built but came to the phone insi
   re-encode question, as it did from "Files".
 - In the library, a video shows ▶ in its corner and a GIF or animated WebP shows "GIF". "Order and filter" has a
   "Videos" filter: any, pictures only, or videos only.
+- Settings › Keyboard: "Where the keyboard's pictures go", for the two pictures WM Keyboard reads behind its keys:
+  Pictures/Liquid Launcher (as before, your gallery shows them), Hidden from galleries, or Another folder… of Pictures
+  that you name. Moving them writes the pictures in the new place first, then deletes the old ones. Each place has its
+  own two themes to add once in WM Keyboard ("Liquid wallpaper 1 (Keyboard)"…); the Keyboard page says which it has.
+- Hidden from galleries puts the pictures in Pictures/.Liquid Launcher, a hidden folder no gallery lists. Android hides
+  it from apps that read photos too, so WM Keyboard can read it only with All files access: without it, the launcher
+  says so and leaves the pictures where they are (the Keyboard page has a button to WM Keyboard's All files access when
+  WM Keyboard asks for it). With it, the launcher tests it: it hands a picture over from the hidden folder and asks you
+  on the Keyboard page whether the keys show your wallpaper. If WM Keyboard says it could not read it, or you answer No,
+  the pictures go back to Pictures/Liquid Launcher and a notice says why.
 
 ### Changed
 - The pictures of the layout you are in come first in their row, with a small layout mark and "· this layout". The

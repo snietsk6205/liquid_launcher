@@ -165,7 +165,8 @@ object SettingsMap {
             SettingsEntry.DRAWER, listOf("keyboard"),
             mapOf(
                 // 0.13.1 (D180): the wallpaper behind the keys, above the theme it goes with.
-                K to listOf("keyboard.wallpaper", "keyboard.wallpaperLook"),
+                // 0.17.0 (D220): where its two pictures go, under its look.
+                K to listOf("keyboard.wallpaper", "keyboard.wallpaperLook", "keyboard.wallpaperPlace", "keyboard.wallpaperFolder"),
                 B to listOf("search.selectionEntry"),
             ),
         ),
