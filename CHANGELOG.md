@@ -6,6 +6,17 @@ Updates screen shows it before you install, and the launcher shows it once after
 
 Versions marked *not published on its own* were built but came to the phone inside the next release.
 
+## 0.17.0 — 2026-12-07
+
+### Added
+- Med HQ: an icon that opens Claude's Artifacts in one tap. Add it from the widget list (Widgets in the home menu or in edit mode),
+  under Liquid Launcher; it takes the shape of your icons and the accent of your wallpaper. Claude does not let other apps open that screen, so the
+  launcher keeps Claude's own home-screen widget, invisible, and presses its "Artifacts" button for you. The first time,
+  Android may ask to let Liquid Launcher add Claude's widget: tick "Always allow" and allow it. If anything is missing
+  (the widget not allowed or not drawn yet), Med HQ opens the Claude app instead, and the debug log says why under
+  "Med HQ".
+- "Med HQ: Claude's Artifacts" is also an action for gestures, the pill and the home menu.
+
 ## 0.16.1 — 2026-12-02
 
 ### Fixed

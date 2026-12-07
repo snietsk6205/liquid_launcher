@@ -78,6 +78,7 @@ internal fun menuLabel(action: LauncherAction, apps: Map<AppRef, AppEntry>, layo
     LauncherAction.Today -> "Today"
     LauncherAction.TellClaude -> "Tell Claude"
     LauncherAction.AskClaude -> "Ask Claude"
+    LauncherAction.MedHq -> "Med HQ"
     LauncherAction.StudyPlan -> "Plan"
     LauncherAction.FocusTimer -> "Focus"
     LauncherAction.StudyNote -> "Note"

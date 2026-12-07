@@ -682,6 +682,8 @@ private fun HomeScreenBody(
                 } else Modifier
             )
     ) {
+        // Med HQ (0.17.0, D217): Claude's widget, bound and laid out but never seen (1 px, alpha 0), under everything.
+        if (live) HiddenClaudeWidget(controller)
         // ---- Home: wallpaper and pages, recorded so glass surfaces can refract them ----
         // W3: the theme's blur behind sheets (WM Keyboard's window blur), easing in and out with them. Sheets whose
         // point is to preview the screen behind them (clock, widget options, wallpaper) leave it sharp.

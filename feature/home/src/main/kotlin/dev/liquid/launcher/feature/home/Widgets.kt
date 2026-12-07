@@ -193,7 +193,10 @@ internal fun WidgetPicker(glass: GlassConfig, lightBackground: Boolean, backdrop
                     }
                 }
                 val q = query.trim().lowercase()
-                val builtIns = WidgetTypes.filter { q.isEmpty() || q in it.name.lowercase() || q in it.about.lowercase() }
+                // Med HQ is an icon for home pages, not a widget for the search screen.
+                val builtIns = WidgetTypes.filter {
+                    (q.isEmpty() || q in it.name.lowercase() || q in it.about.lowercase()) && !(it.type == "medhq" && controller.widgetTarget == "search")
+                }
                 val shownApps = groups.orEmpty().filter { g ->
                     q.isEmpty() || q in g.name.lowercase() || g.widgets.any { q in it.loadLabel(context.packageManager).orEmpty().lowercase() }
                 }

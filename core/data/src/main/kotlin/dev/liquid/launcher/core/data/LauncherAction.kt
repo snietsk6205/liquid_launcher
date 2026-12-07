@@ -37,6 +37,9 @@ sealed interface LauncherAction {
     /** Opens search ready to ask Claude: what is typed goes to Claude (0.7.2). */
     data object AskClaude : LauncherAction
 
+    /** Med HQ (0.17.0, D217): Claude's Artifacts screen, through the button of Claude's hidden widget. */
+    data object MedHq : LauncherAction
+
     /** Opens the study plan link (or the calendar). */
     data object StudyPlan : LauncherAction
 
@@ -86,6 +89,7 @@ sealed interface LauncherAction {
         Today -> "today"
         TellClaude -> "tell_claude"
         AskClaude -> "ask_claude"
+        MedHq -> "med_hq"
         StudyPlan -> "study_plan"
         FocusTimer -> "focus"
         StudyNote -> "study_note"
@@ -109,6 +113,7 @@ sealed interface LauncherAction {
             OpenDrawer to "Open the app drawer",
             OpenSearch to "Search",
             AskClaude to "Ask Claude",
+            MedHq to "Med HQ: Claude's Artifacts",
             Notifications to "Notifications",
             QuickSettings to "Quick settings",
             LockScreen to "Lock the screen",
