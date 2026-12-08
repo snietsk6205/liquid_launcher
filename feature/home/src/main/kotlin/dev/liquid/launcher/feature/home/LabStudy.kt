@@ -50,11 +50,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -332,6 +335,18 @@ internal fun LabStudySheet(backdrop: Backdrop, say: (String) -> Unit, modifier: 
                     Column(
                         Modifier
                             .fillMaxSize()
+                            // The content fades out just above the docked bar (and the keyboard under it): nothing shows
+                            // through or below the bar. Drawn in the viewport's place, so it stays put while scrolling.
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                val lift = max(0, ime.getBottom(this) - nav.getBottom(this))
+                                val edge = size.height - dockHeight - lift
+                                drawRect(
+                                    Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = edge - 28.dp.toPx(), endY = edge),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
                             .nestedScroll(nested)
                             .verticalScroll(scroll)
                             .padding(horizontal = 16.dp),
