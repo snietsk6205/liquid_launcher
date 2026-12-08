@@ -7,6 +7,8 @@ on:
       - 'claude/**'
       # Cloud sessions may be given a ccr-… branch to push to (0.10.2's session was).
       - 'ccr-*'
+      # 0.18.0: the liquid redesign, built phase by phase (Med tests each phase's APK).
+      - 'redesign/**'
   workflow_dispatch:
     inputs:
       release:
@@ -36,6 +38,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       release: ${{ steps.release.outputs.release }}
+      signed: ${{ steps.privatekey.outputs.signed }}
       smoke: ${{ steps.smoke.outputs.smoke }}
     steps:
       - uses: actions/checkout@v4
@@ -117,11 +120,31 @@ jobs:
         if: failure()
         run: python3 ci/test_failures.py
 
+      # 0.18.0 (D222): the private key. Gradle signs with the old key, which is committed and therefore public (D19);
+      # here the APK is signed again with Android's key rotation: the private key from the secrets (the same as Liquid
+      # Vault's, Vault D4) signs it, with a lineage in which the old key hands over to it (so the phone accepts the
+      # update and keeps every setting and layout), and the old key loses "rollback", so an APK signed only with the
+      # public key can no longer replace this one. Without the secrets the APK keeps the public key, its name
+      # says so, and the release job refuses to publish it.
+      - name: Sign with the private key (key rotation)
+        id: privatekey
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          OLD_PASSWORD: liquid-launcher
+        run: python3 ci/rotate_sign.py app/build/outputs/apk/release/app-release.apk
+
       - name: Collect APK
+        env:
+          SIGNED: ${{ steps.privatekey.outputs.signed }}
         run: |
           mkdir -p out
+          suffix=""
+          [ "$SIGNED" = "true" ] || suffix="-public-key"
           cp app/build/outputs/apk/release/app-release.apk \
-            "out/LiquidLauncher-${{ steps.version.outputs.version }}-build${{ github.run_number }}.apk"
+            "out/LiquidLauncher-${{ steps.version.outputs.version }}-build${{ github.run_number }}${suffix}.apk"
           ls -la out
 
       - uses: actions/upload-artifact@v4
@@ -237,6 +260,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Refuse an APK signed with the public key
+        if: needs.build.outputs.signed != 'true'
+        run: |
+          echo "::error::Not published: the signing secrets are missing in this repository, so the APK is signed only with the public key (D222). Add SIGNING_KEYSTORE_BASE64, SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS and SIGNING_KEY_PASSWORD (the same as Liquid Vault's), then run again."
+          exit 1
+
       - uses: actions/checkout@v4
 
       - uses: actions/download-artifact@v4
