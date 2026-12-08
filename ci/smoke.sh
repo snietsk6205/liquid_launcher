@@ -520,6 +520,19 @@ for screen in "" setup diagnostics log updates; do
 done
 
 clear_anr
+section "7a. Design lab (0.18.0): each tab draws and stays up"
+for tab in study slices parts; do
+  adb shell am start --activity-clear-task -n "$SETTINGS_ACTIVITY" --es screen "designLab:$tab" >/dev/null
+  if wait_top "SettingsActivity" 8; then pass "design lab '$tab' opens"; else fail "design lab '$tab' opens"; fi
+  # The sheet rises and the strip rolls in: give the springs and the shaders time, then look.
+  sleep 4
+  clear_anr
+  adb exec-out screencap -p > "$OUT/04-designlab-$tab.png" 2>/dev/null || true
+  if wait_top "SettingsActivity" 3; then pass "design lab '$tab' still up after 4 s"; else fail "design lab '$tab' still up after 4 s"; fi
+done
+grep -E "Lab|Liquid" "$LOG" | tail -8 | sed 's/^/        /'
+
+clear_anr
 section "7b. Glass benchmark runs through all three quality tiers"
 adb shell am start --activity-clear-task -n "$SETTINGS_ACTIVITY" --es screen glass >/dev/null
 wait_top "SettingsActivity" 8 || fail "glass benchmark opens"

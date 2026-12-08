@@ -142,7 +142,7 @@ object GlassTest {
 }
 
 /** The rim for [style], or null for none. */
-private fun rimOf(style: GlassStyle): (() -> Highlight?)? =
+internal fun rimOf(style: GlassStyle): (() -> Highlight?)? =
     if (style.rim <= 0.01f) null else ({
         Highlight.Default.copy(
             alpha = style.rim.coerceIn(0f, 1f),
@@ -150,10 +150,10 @@ private fun rimOf(style: GlassStyle): (() -> Highlight?)? =
         )
     })
 
-private fun shadowOf(style: GlassStyle): (() -> Shadow?) =
+internal fun shadowOf(style: GlassStyle): (() -> Shadow?) =
     if (style.shadow <= 0.01f) ({ null }) else ({ Shadow.Default.copy(alpha = style.shadow.coerceIn(0f, 1f)) })
 
-private fun glowOf(style: GlassStyle): (() -> InnerShadow?)? =
+internal fun glowOf(style: GlassStyle): (() -> InnerShadow?)? =
     if (style.glow <= 0.01f) null else ({
         InnerShadow.Default.copy(
             radius = (6f + 10f * style.glow).dp,
@@ -163,7 +163,7 @@ private fun glowOf(style: GlassStyle): (() -> InnerShadow?)? =
     })
 
 /** Saturation and brightness of what is behind; exactly the old vibrancy for the old values. */
-private fun BackdropEffectScope.look(style: GlassStyle) {
+internal fun BackdropEffectScope.look(style: GlassStyle) {
     if (style.saturation == 1.5f && style.brightness == 0f) {
         vibrancy()
     } else if (style.saturation != 1f || style.brightness != 0f) {

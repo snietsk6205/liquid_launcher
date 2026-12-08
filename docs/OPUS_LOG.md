@@ -955,3 +955,28 @@ Verified here: the local type check (0 new errors) and all 339 unit tests. Not v
 ### Exact next step
 Med's report on the checklist. If the log says "texts seen: …" without Artifacts, match on what it shows; if "no text
 in it", look at MagicOS' App launch setting for Claude first.
+
+## Entry 23: 0.18.0 (in progress), redesign Phase 0 and Phase 1: the Design lab (2026-12-08)
+
+**Asked by Med:** the liquid redesign brief, in gated phases (build, install command, checklist, commit on
+`redesign/liquid`, wait for the phone report). Phase 0: recon. Phase 1: a Design lab with the new liquid parts, the
+liquid Study sheet with sample data and a preview of the Slices strip. Answers to Phase 0's questions: base on the
+released 0.17.0 plus Med HQ, renumbered (D221); sign with the private key used for Liquid Vault, not the public one;
+the rest as recommended; use skwd-wall's animations, transitions and picker.
+
+| Point | State |
+|---|---|
+| Branch `redesign/liquid`: 0.17.0 + the Med HQ merge (D221), version 0.18.0 | Done |
+| Private key through key rotation (D222, `ci/rotate_sign.py`); `redesign/**` builds in CI | Done; checked here on a test key (lineage, rollback off). Needs Med's four secrets in `liquid_launcher` |
+| 1a. `LiquidSurface`, `LiquidCapsule`, `LiquidBead`, `LiquidCard`; accent from the wallpaper; veil for 4.5:1; Lite and Auto-Lite | Done (D223) |
+| 1b. Liquid Study sheet, sample data: bulge, exam capsule (wave, tilt, paused when closed), time river with "Study this", goo field and drop, task bubbles into "x/3 done", glass deck, absence beads, docked bar riding the keyboard, progress-driven rise, haptics | Done in the Lab (`LabStudy.kt`) |
+| 1c. Slices strip from skwd-wall with sample wallpapers and size sliders | Done in the Lab (`LabSlices.kt`) |
+| THIRD_PARTY.md | Done |
+| Emulator test 7a: each Lab tab opens, stays up, screenshot | Added |
+| Phone test | Not started: Med's checklist |
+
+Not verified here: how anything looks or moves (no emulator in this container: no KVM). CI's emulator screenshots
+of the three tabs are the first look.
+
+### Exact next step
+Med's report on the Phase 1 checklist; then Phase 2 (HQ icon, opening Med HQ directly), after his OK.

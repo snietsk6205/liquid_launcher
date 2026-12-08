@@ -37,6 +37,8 @@ internal sealed interface Screen {
     data object Updates : Screen
     data object Changelog : Screen
     data object ThemeLab : Screen
+    /** 0.18.0 (D223): the liquid redesign's Design Lab. */
+    data class DesignLab(val tab: String? = null) : Screen
 }
 
 class SettingsActivity : ComponentActivity() {
@@ -70,6 +72,7 @@ class SettingsActivity : ComponentActivity() {
         const val SCREEN_GLASS = "glass"
         const val SCREEN_UPDATES = "updates"
         const val SCREEN_THEME_LAB = "themeLab"
+        const val SCREEN_DESIGN_LAB = "designLab"
         const val SECTION_PREFIX = "section:"
         /** W4: "page:pill" opens a page of Settings (long press → Customise on the home screen). */
         const val PAGE_PREFIX = "page:"
@@ -102,7 +105,11 @@ private fun SettingsApp(
                     add(Screen.Diagnostics)
                     add(Screen.GlassBench)
                 }
-                else -> if (start != null && start.startsWith(SettingsActivity.SECTION_PREFIX)) {
+                else -> if (start != null && (start == SettingsActivity.SCREEN_DESIGN_LAB || start.startsWith(SettingsActivity.SCREEN_DESIGN_LAB + ":"))) {
+                    // 0.18.0: "designLab" or "designLab:slices" (the emulator test opens each tab).
+                    add(Screen.Diagnostics)
+                    add(Screen.DesignLab(start.substringAfter(':', "").ifEmpty { null }))
+                } else if (start != null && start.startsWith(SettingsActivity.SECTION_PREFIX)) {
                     // W4: a 0.9 section (a link from the home screen, or a gesture set to open one) opens its page.
                     val section = start.removePrefix(SettingsActivity.SECTION_PREFIX)
                     add(pageForSection(section) ?: Screen.Section(section))
@@ -219,6 +226,7 @@ private fun screenInfo(screen: Screen): ScreenInfo {
             listOf(Crumb("Settings", 0), Crumb(dev.liquid.launcher.core.settings.SettingsEntry.LOOK.title, 1), Crumb("Tune the glass", 2)), "tool:glassTune",
         )
         Screen.Log -> tool(dev.liquid.launcher.core.designsystem.LauncherIcons.Code, "Debug log", "log")
+        is Screen.DesignLab -> tool(dev.liquid.launcher.core.designsystem.LauncherIcons.Sparkle, "Design lab", "designLab")
         Screen.About -> tool(dev.liquid.launcher.core.designsystem.LauncherIcons.Info, "About", "about")
         Screen.Updates -> tool(dev.liquid.launcher.core.designsystem.LauncherIcons.ArrowDown, "Updates", "updates")
         Screen.Changelog -> tool(dev.liquid.launcher.core.designsystem.LauncherIcons.Pages, "All changes", "changelog")
@@ -254,6 +262,9 @@ private fun ScreenContent(
         Screen.About -> AboutScreen(back)
         Screen.Updates -> UpdatesScreen(store, open, back)
         Screen.Changelog -> ChangelogScreen(back)
+        is Screen.DesignLab -> SettingsPreviews.designLab?.invoke(screen.tab, back) ?: ScreenScaffold(title = "Design lab", onBack = back) {
+            BodyText("The Design lab is drawn by the home screen module, which this build did not register.", androidx.compose.ui.Modifier.padding(20.dp))
+        }
         Screen.ThemeLab -> SettingsPreviews.themeLab?.invoke(back) ?: ScreenScaffold(title = "Theme lab", onBack = back) {
             BodyText("The Theme lab is drawn by the home screen module, which this build did not register.", androidx.compose.ui.Modifier.padding(20.dp))
         }

@@ -32,6 +32,16 @@ internal fun DiagnosticsScreen(store: SettingsStore, open: (Screen) -> Unit, onB
     }
 
     ScreenScaffold(title = "Diagnostics", onBack = onBack) {
+        // 0.18.0 (D223): the liquid redesign, judged here before anything is wired into the launcher.
+        InfoCard {
+            Text("Design lab", style = MaterialTheme.typography.titleMedium)
+            BodyText(
+                "The liquid redesign over your wallpaper, with sample data: the new Study sheet, the Slices wallpaper strip " +
+                    "and the glass parts. Nothing in it reads or changes your data.",
+                Modifier.padding(top = 4.dp),
+            )
+            Button(onClick = { open(Screen.DesignLab()) }, modifier = Modifier.padding(top = 10.dp)) { Text("Open the Design lab") }
+        }
         InfoCard {
             BodyText(
                 "These checks confirm that this phone behaves the way the launcher's design assumes. " +

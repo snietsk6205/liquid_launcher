@@ -13,4 +13,7 @@ object SettingsPreviews {
 
     /** W3 (0.10.0): the Theme lab, drawn by the home module (its controls are the home screen's). */
     var themeLab: (@Composable (onBack: () -> Unit) -> Unit)? = null
+
+    /** 0.18.0 (D223): the Design Lab of the liquid redesign, drawn by the home module. */
+    var designLab: (@Composable (tab: String?, onBack: () -> Unit) -> Unit)? = null
 }

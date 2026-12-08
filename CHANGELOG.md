@@ -16,6 +16,18 @@ Versions marked *not published on its own* were built but came to the phone insi
   (the widget not allowed or not drawn yet), Med HQ opens the Claude app instead, and the debug log says why under
   "Med HQ".
 - "Med HQ: Claude's Artifacts" is also an action for gestures, the pill and the home menu.
+- Design lab (Settings › Diagnostics › Open the Design lab): the liquid redesign over your wallpaper with sample data,
+  to judge before anything changes in the launcher. Three tabs: the new Study sheet (one liquid surface whose top bulges
+  when pulled past its ends; the next exam as a capsule of liquid that waves and tilts with the phone; today's classes
+  as a time river; the study field and its "Study with Claude" drop that melt together while you type; tasks that flow
+  into "x/3 done"; the cards as a glass deck; absences as beads; Quiz me, the board and the note field riding the
+  keyboard), the Slices wallpaper strip (ported from skwd-wall, with its sizes to try) and the glass parts alone. Toggles
+  for the glass (Full, Lite, Auto), Wobble, the engine and the Feel. Its buttons only say what the real sheet would do.
+
+### Changed
+- Release APKs are signed with the private key (the same as Liquid Vault's) through Android's key rotation, so the
+  launcher updates in place and keeps everything. Once a rotated build is installed, builds signed only with the old,
+  public key cannot replace it.
 
 ## 0.17.0 — 2026-12-05
 

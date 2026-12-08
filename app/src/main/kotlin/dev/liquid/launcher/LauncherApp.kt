@@ -72,6 +72,7 @@ class LauncherApp : Application() {
         SettingsPreviews.sections = HomePreviews.sections
         SettingsPreviews.provider = { sectionId -> HomeSectionPreview(sectionId) }
         SettingsPreviews.themeLab = { onBack -> dev.liquid.launcher.feature.home.ThemeLab(onBack) }
+        SettingsPreviews.designLab = { tab, onBack -> dev.liquid.launcher.feature.home.DesignLab(onBack, tab) }
 
         // 0.16.1: what the start costs on the main thread (it is shared with the redirect), measured before anything
         // is moved off it: one line per start in the debug log.
