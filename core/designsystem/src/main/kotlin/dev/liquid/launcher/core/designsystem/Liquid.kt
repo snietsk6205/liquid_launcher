@@ -70,7 +70,7 @@ data class LiquidLook(
     /** The text colour over liquid parts. */
     val ink: Color = Color.White,
     /** 0..1: how dark the glass's tint is; from the wallpaper's brightness ([veilFor]). */
-    val veil: Float = 0.3f,
+    val veil: Float = 0.46f,
     /** The brightness (relative luminance, 0..1) the veil was worked out for. */
     val backgroundLuminance: Float = 0.3f,
 ) {
@@ -92,7 +92,8 @@ data class LiquidLook(
          * pass under text too). At least 0.14, so glass always has some body; at most 0.78, so it stays glass.
          */
         fun veilFor(palette: WallpaperPalette?): Pair<Float, Float> {
-            if (palette == null) return 0.3f to 0.3f
+            // Colours not known yet: a mid-bright wallpaper (luminance 0.3) and the tint that keeps 4.95:1 over it.
+            if (palette == null) return 0.46f to 0.3f
             val average = Color(palette.average).luminance()
             val light = Color(palette.light).luminance()
             val l = average + (light - average) * 0.35f

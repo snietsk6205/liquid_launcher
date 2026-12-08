@@ -528,7 +528,11 @@ for tab in study slices parts; do
   sleep 4
   clear_anr
   adb exec-out screencap -p > "$OUT/04-designlab-$tab.png" 2>/dev/null || true
-  if wait_top "SettingsActivity" 3; then pass "design lab '$tab' still up after 4 s"; else fail "design lab '$tab' still up after 4 s"; fi
+  # The emulator draws in software: the glass's first frames can take seconds there (run 166: 3 to 5 s). A second look.
+  sleep 8
+  clear_anr
+  adb exec-out screencap -p > "$OUT/04-designlab-$tab-12s.png" 2>/dev/null || true
+  if wait_top "SettingsActivity" 3; then pass "design lab '$tab' still up after 12 s"; else fail "design lab '$tab' still up after 12 s"; fi
 done
 grep -E "Lab|Liquid" "$LOG" | tail -8 | sed 's/^/        /'
 
