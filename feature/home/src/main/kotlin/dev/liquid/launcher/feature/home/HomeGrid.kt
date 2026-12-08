@@ -362,6 +362,8 @@ private fun widgetHandler(item: HomeItem, holder: CoordinatesHolder, controller:
         object : IconGestureHandler {
             override fun onTap() {
                 if (controller.editMode) controller.selectedItem = if (controller.selectedItem == item.id) null else item.id
+                // Med HQ (0.18.0, D221): Claude's Artifacts.
+                else if (item.widget == "medhq") controller.run(LauncherAction.MedHq)
             }
 
             override fun onLongPress() = controller.editItem(item.id)
@@ -557,6 +559,7 @@ internal fun WidgetContent(item: HomeItem, env: PageEnv, controller: HomeControl
         "battery" -> BatteryWidget(env.contentColor, env.shadow, WidgetLook.of(item))
         "calendar" -> CalendarWidget(item, env, controller)
         "next" -> NextBlockWidget(controller, env.contentColor, env.shadow, env.interactive && !env.editMode)
+        "medhq" -> MedHqIcon(item, env, controller)
     }
     if (item.widget == "now" || item.widget == "today") {
         // Ticks and buttons work on the live home screen, not while editing or in a preview.

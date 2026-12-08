@@ -931,6 +931,60 @@ class HomeController(
     }
 
     /** Shares today's study log with the Claude app (or the share sheet), ready for a note. */
+    private var medHqBusy = false
+
+    /**
+     * Med HQ (0.18.0, D221): Claude's Artifacts screen. Its activity is not exported, so the launcher presses the
+     * "Artifacts" button of Claude's widget, kept bound and hidden on the home screen (`HiddenClaudeWidget`); it binds
+     * the widget first when it is not (the system may ask once). Anything missing: the Claude app opens normally and
+     * the debug log (tag "Med HQ") says why.
+     */
+    fun openMedHq() {
+        if (medHqBusy) return
+        val medHq = data.medHq
+        fun fallback(why: String) {
+            DebugLog.event(dev.liquid.launcher.core.data.MedHq.TAG, "opening the Claude app instead: $why")
+            val intent = context.packageManager.getLaunchIntentForPackage(dev.liquid.launcher.core.data.MedHq.CLAUDE)
+            if (intent == null) toast("Claude is not installed") else start(intent)
+        }
+        fun press() {
+            scope.launch {
+                try {
+                    val why = medHq.pressArtifacts()
+                    if (why == null) {
+                        LaunchClock.mark()
+                        leaveForApp()
+                    } else {
+                        fallback(why)
+                    }
+                } catch (e: Exception) {
+                    DebugLog.error(dev.liquid.launcher.core.data.MedHq.TAG, "pressing the button failed: $e")
+                    fallback("pressing the button failed")
+                } finally {
+                    medHqBusy = false
+                }
+            }
+        }
+        medHqBusy = true
+        if (medHq.boundInfo() != null) return press()
+        medHq.bind(callbacks.bindWidget, callbacks.setUpWidget) { ok ->
+            if (ok) press() else {
+                medHqBusy = false
+                fallback("Claude's widget is not bound" + if (medHq.askedToBind) " (the system's permission was not given)" else "")
+            }
+        }
+    }
+
+    /** Med HQ was added from the widget list: bind Claude's widget now (asking again if it was refused), so the first tap works. */
+    private fun prepareMedHq() {
+        val medHq = data.medHq
+        medHq.allowAskingAgain()
+        if (medHq.boundInfo() != null) return
+        medHq.bind(callbacks.bindWidget, callbacks.setUpWidget) { ok ->
+            if (!ok) toast("Claude's widget is not allowed: Med HQ will open the Claude app")
+        }
+    }
+
     fun tellClaude() {
         val text = studyReport(data.study.day.value)
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
@@ -1103,6 +1157,7 @@ class HomeController(
             // Straight into the gallery: a new clock is there to be chosen and styled.
             "clock" -> openClockStudio(item.id)
             "now", "today", "next" -> if (!data.study.loaded.value) setupStudy()
+            "medhq" -> prepareMedHq()
         }
     }
 
@@ -2670,6 +2725,7 @@ class HomeController(
             LauncherAction.BoardPhoto -> boardPhoto()
             LauncherAction.TellClaude -> tellClaude()
             LauncherAction.AskClaude -> openAskClaude()
+            LauncherAction.MedHq -> openMedHq()
             LauncherAction.StudyPlan -> openStudyPlan()
             LauncherAction.FocusTimer -> {
                 val now = System.currentTimeMillis()

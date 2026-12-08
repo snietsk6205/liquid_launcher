@@ -907,3 +907,51 @@ change the wallpaper three times and after each change look in the gallery and a
 **Exact next step:** install 0.17.0 (Settings › System › Updates), follow the four test lists above with the debug log on, and
 send the log (the lines named above) with your answers. If a frame of the video switch is still over ~100 ms, the line
 names its step; start there.
+
+## Entry 22: 0.18.0 (in progress), Med HQ opens Claude's Artifacts (2026-12-07)
+
+**Asked by Med:** "Add a "Med HQ" shortcut that opens Claude's Artifacts screen." Claude's Artifacts activity is not
+exported, so press the Artifacts button of Claude's Glance widget instead: bind it with the launcher's AppWidgetHost
+(ask with ACTION_APPWIDGET_BIND once, keep the id in preferences), keep its view attached but invisible (1 × 1 px,
+alpha 0) with its normal size options (≈ 274 × 184 dp), a Med HQ icon in the launcher's style that finds the view
+whose text or description is "Artifacts" and calls performClick() (waiting at most 1.5 s for the first layout), and
+the Claude app as the fallback, logged. Phased: build, test checklist, Med reports from the phone.
+
+| Point | State |
+|---|---|
+| Bind Claude's widget (provider from `getInstalledProvidersForPackage`, the "Artifacts" one first), ask once, id in prefs | Done (`core/data/MedHq.kt`) |
+| Hidden but attached view with 274 × 184 dp size options | Done, with one change: the 1 × 1 px is the slot, the widget's view inside is laid out at full size (D221) |
+| Med HQ icon, tap finds "Artifacts" and clicks, ≤ 1.5 s wait | Done (`feature/home/MedHqViews.kt`, `HomeController.openMedHq`) |
+| Fallback to the Claude app with the reason in the log | Done (tag "Med HQ") |
+| Phone test | Not started: Med's checklist below |
+
+| File | Change |
+|---|---|
+| `core/data/MedHq.kt` (new) | Binding, the stored id, the search for the button, the click, the wait, the reasons |
+| `core/data/LauncherData.kt` | `medHq`; its id kept out of the clean-up of unused widget ids |
+| `core/data/LauncherAction.kt`, `Pill.kt`, `HomeMenu.kt` | `MedHq` action (`med_hq`) for gestures, the pill and the home menu |
+| `feature/home/MedHqViews.kt` (new) | The icon (icons' shape, accent, "HQ", label) and `HiddenClaudeWidget` |
+| `HomeScreen.kt`, `HomeGrid.kt`, `Study.kt`, `Widgets.kt`, `HomeController.kt` | The hidden widget under everything; the `medhq` 1 × 1 item and its tap; binding when it is added |
+| `MedHqTest` | The text match and the action's name |
+
+**Why the view is full size inside a 1 px slot.** Android 12+ widgets can send several layouts by size
+(`RemoteViews(Map<SizeF, RemoteViews>)`, Glance's Responsive and Exact modes) and `AppWidgetHostView` picks one from
+its own width and height in dp. At 1 × 1 px it would show the smallest, which may have no Artifacts button. The size
+options alone only help Glance's Single mode. So the slot in the view tree is 1 × 1 px at alpha 0 and the widget's own
+view is measured and laid out at 274 × 184 dp inside it (clipped, never drawn, untouchable).
+
+Verified here: the local type check (0 new errors) and all 339 unit tests. Not verified: anything on the phone.
+
+### Known limits
+- The first tap right after binding usually falls back: Claude's process has to start and draw the widget, which can
+  take longer than 1.5 s. Adding Med HQ binds at once, so by the first tap it has normally drawn.
+- MagicOS may stop Claude from waking up for widget updates (Battery › App launch). Then the widget never draws and Med
+  HQ always falls back; the log then says "no text in it: the widget has not drawn".
+- If Claude's widget has several providers and none is named "Artifacts…", the first is bound; the log lists them all.
+
+### Questions for Med
+1. Which line does the debug log show under "Med HQ" after a tap (the checklist says where)?
+
+### Exact next step
+Med's report on the checklist. If the log says "texts seen: …" without Artifacts, match on what it shows; if "no text
+in it", look at MagicOS' App launch setting for Claude first.

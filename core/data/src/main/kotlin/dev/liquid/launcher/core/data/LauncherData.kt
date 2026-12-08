@@ -101,11 +101,18 @@ class LauncherData private constructor(private val context: Context) {
     /** Other apps' widgets (0.7.0, D100). */
     val widgets = AppWidgets(context)
 
+    /** Med HQ: Claude's widget kept hidden, to open its Artifacts screen (0.18.0, D221). */
+    val medHq = MedHq(context, widgets)
+
     init {
         layout.ensureDefault(settings.get(LauncherSettings.HomeColumns), settings.get(LauncherSettings.HomeRows))
-        // Widget ids no layout uses (removed, or an addition cancelled) are given back once per start.
+        // Widget ids no layout uses (removed, or an addition cancelled) are given back once per start; Med HQ's hidden
+        // widget is in no layout and is kept.
         scope.launch {
-            widgets.cleanUp(AppWidgets.idsIn(layout.layout.value) + layouts.state.value.layouts.flatMap { AppWidgets.idsIn(it.layout) })
+            widgets.cleanUp(
+                AppWidgets.idsIn(layout.layout.value) + layouts.state.value.layouts.flatMap { AppWidgets.idsIn(it.layout) } +
+                    setOfNotNull(MedHq.storedId(context)),
+            )
         }
         scope.launch {
             settings.values.map { settings.get(LauncherSettings.ThemeIconShape) }.distinctUntilChanged().collect { apps.iconShape = it }
