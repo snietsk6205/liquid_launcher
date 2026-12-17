@@ -273,6 +273,7 @@ private fun HomeScreenBody(
     val pageTransition by store.derive { get(LauncherSettings.HomePageTransition) }
     val folderConfig by store.derive { folderConfig() }
     val motionConfig by store.derive { motionConfig() }
+    val animationsConfig by store.derive { animationsConfig() }
     val rootView = LocalView.current
     SideEffect {
         Haptics.config = motionConfig
@@ -286,6 +287,9 @@ private fun HomeScreenBody(
         EditWobble.degrees = motionConfig.editWobble
         if (live) controller.view = rootView
         controller.motionConfig = motionConfig
+        // 0.18.0: the Animations page's picks; a phone that removes animations turns them off.
+        Animations.config = animationsConfig
+        Animations.phoneAllows = android.animation.ValueAnimator.areAnimatorsEnabled()
     }
     val dock by store.derive { dockConfig() }
     SideEffect { controller.folderConfig = folderConfig }

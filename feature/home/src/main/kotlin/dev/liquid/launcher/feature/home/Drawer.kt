@@ -54,6 +54,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -369,6 +371,16 @@ fun AppDrawer(
         else -> stateFor(currentTab.id)
     }
     val activeApps = if (searching) results else currentTab.apps
+    // 0.18.0 (Animations): the apps of the tab or tag filter you go to come in with the picked motion. Played as the
+    // pager heads for the page (so they arrive while it slides in), or as the tag filter changes.
+    val anim = Animations.current
+    val tabClock = remember { MotionClock() }
+    LaunchedEffect(anim.tabApps, anim.tabSpeed, tabs.size) {
+        if (anim.tabApps == ArrivalMotion.OFF) return@LaunchedEffect
+        snapshotFlow { pager.targetPage to controller.tagFilter }
+            .drop(1)
+            .collectLatest { tabClock.play(tabClock.start(arrivalMs(anim.tabApps, opening = false).toFloat(), anim.tabSpeed)) }
+    }
 
     var tabMenu by remember { mutableStateOf<Int?>(null) }
     var tabDialog by remember { mutableStateOf<TabDialog?>(null) }
@@ -491,11 +503,14 @@ fun AppDrawer(
                 ) {
                     when {
                         searching -> AppGrid(resultCells, resultsState, padding, config, motion, fx, null, color, controller, interactive)
-                        filteredTab != null -> AppGrid(filteredTab.cells, filterState, padding, config, motion, fx, highlight, color, controller, interactive)
+                        filteredTab != null -> AppGrid(filteredTab.cells, filterState, padding, config, motion, fx, highlight, color, controller, interactive, tabClock)
                         tabs.size == 1 -> AppGrid(tabs[0].cells, stateFor(tabs[0].id), padding, config, motion, fx, highlight, color, controller, interactive)
                         else -> HorizontalPager(pager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1, key = { tabs.getOrNull(it)?.id ?: it }) { page ->
                             val tab = tabs.getOrNull(page) ?: return@HorizontalPager
-                            AppGrid(tab.cells, stateFor(tab.id), padding, config, motion, fx, highlight.takeIf { page == pager.currentPage }, color, controller, interactive)
+                            AppGrid(
+                                tab.cells, stateFor(tab.id), padding, config, motion, fx, highlight.takeIf { page == pager.currentPage }, color, controller, interactive,
+                                tabClock.takeIf { page == pager.targetPage },
+                            )
                         }
                     }
                 }
@@ -807,13 +822,27 @@ private fun AppGrid(
     color: Color,
     controller: HomeController,
     interactive: Boolean,
+    tabClock: MotionClock? = null,
 ) {
     val overscroll = if (motion.stretch) rememberOverscrollEffect() else null
+    // 0.18.0 (Animations): the apps come in as the drawer opens, posed by its progress (from the bottom, where the
+    // finger is), and as the tab changes, on [tabClock].
+    val anim = Animations.current
+    val arrival = if (anim.drawerApps == ArrivalMotion.OFF && (anim.tabApps == ArrivalMotion.OFF || tabClock == null)) {
+        null
+    } else {
+        remember(anim.drawerApps, anim.tabApps, tabClock) {
+            GridArrival(
+                GridBoard(), anim.drawerApps, { drawerArrivalMs(anim.drawerApps, controller.drawer.value) },
+                anim.tabApps, { tabClock?.ms ?: Float.MAX_VALUE }, from = Offset(0.5f, 1f),
+            )
+        }
+    }
     LazyVerticalGrid(
         columns = GridCells.Fixed(config.columns),
         state = state,
         reverseLayout = config.fromBottom,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().arrivalBoard(arrival),
         contentPadding = padding,
         verticalArrangement = Arrangement.spacedBy(10.dp, if (config.fromBottom) Alignment.Bottom else Alignment.Top),
         overscrollEffect = overscroll,
@@ -835,7 +864,7 @@ private fun AppGrid(
                 fadeOutSpec = androidx.compose.animation.core.tween(MotionScale.ms(140)),
             )
             when (cell) {
-                is AppCell -> Box(itemMotion) { DrawerItem(cell.app, config, color, controller, interactive, fx, state, highlight, i) }
+                is AppCell -> Box(itemMotion.arrivalCell(arrival)) { DrawerItem(cell.app, config, color, controller, interactive, fx, state, highlight, i) }
                 is HeaderCell -> Text(
                     cell.title,
                     modifier = itemMotion

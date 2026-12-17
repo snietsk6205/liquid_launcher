@@ -115,7 +115,21 @@ fun AppMenu(
     val appear = remember(target) { Animatable(0f) }
     val wide = remember(target) { Animatable(0f) }
     val tall = remember(target) { Animatable(0f) }
+    // 0.18.0 (Animations): another way to open than the drop, on its own clock.
+    val popStyle = Animations.current.menu
+    val pop = remember(target) { Animatable(if (popStyle == PopupMotion.DROP) 1f else 0f) }
     LaunchedEffect(target) {
+        if (popStyle != PopupMotion.DROP) {
+            launch {
+                pop.animateTo(
+                    1f,
+                    androidx.compose.animation.core.tween(
+                        MotionScale.ms((popupMs(popStyle) / Animations.current.menuSpeed.coerceIn(0.25f, 4f)).toInt()),
+                        easing = androidx.compose.animation.core.LinearEasing,
+                    ),
+                )
+            }
+        }
         launch { appear.animateTo(1f, Motion.pop()) }
         launch { wide.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = MotionScale.stiffness(620f))) }
         tall.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = MotionScale.stiffness(430f)))
@@ -142,6 +156,14 @@ fun AppMenu(
                         .width(248.dp)
                         .graphicsLayer {
                             val leave = presence.value.coerceIn(0f, 1f)
+                            if (popStyle != PopupMotion.DROP) {
+                                popupPose(popStyle, pop.value, origin)
+                                transformOrigin = origin
+                                scaleX *= 0.3f + 0.7f * leave
+                                scaleY *= 0.3f + 0.7f * leave
+                                alpha *= leave.coerceAtLeast(0.2f)
+                                return@graphicsLayer
+                            }
                             alpha = (appear.value * 3f).coerceIn(0f, 1f)
                             scaleX = (0.16f + 0.84f * wide.value) * (0.3f + 0.7f * leave)
                             scaleY = (0.1f + 0.9f * tall.value) * (0.3f + 0.7f * leave)

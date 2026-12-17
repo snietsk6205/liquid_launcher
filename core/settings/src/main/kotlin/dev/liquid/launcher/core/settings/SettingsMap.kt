@@ -293,6 +293,14 @@ object SettingsMap {
             mapOf(B to listOf("motion.*")),
             rest = B,
         ),
+        // 0.18.0: after WM Keyboard 0.6.9's Animations page: each choice as a tile that plays it.
+        SettingsSurface(
+            "animations", "Animations", "How the apps, search results, menus and folders come in, each with its own motion and speed",
+            SettingsEntry.MOTION, listOf("animations"),
+            // Look: each choice as a tile that plays it, and the speeds; More: the same choices as a list.
+            mapOf(K to listOf("anim.tabSpeed", "anim.resultsSpeed", "anim.menuSpeed", "anim.folderSpeed"), M to listOf("anim.*")),
+            rest = M,
+        ),
         SettingsSurface(
             "effects", "Press and touch", "How buttons and icons move under your finger, and what a touch throws", SettingsEntry.MOTION, listOf("effects"),
             mapOf(

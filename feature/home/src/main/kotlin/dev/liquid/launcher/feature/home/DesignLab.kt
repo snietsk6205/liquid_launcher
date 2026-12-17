@@ -71,8 +71,8 @@ import kotlinx.coroutines.withContext
 
 /*
  * The Design Lab (0.18.0, Phase 1, D223): every new liquid part over the real wallpaper, with sample data, before any
- * of it is wired into the launcher. Reached from Settings › Diagnostics. Nothing here reads or writes Med's data: the
- * Study sheet shows made-up classes, tasks and cards, and its buttons only say what the real sheet would do.
+ * of it is wired into the launcher. Reached from Settings › Diagnostics. Nothing here reads or writes Med's data.
+ * 0.18.0 (build 2): the liquid Study sheet is gone from the Lab; Med wants a minimal one, to be made in a later session.
  *
  * Toggles: glass quality (Full, Lite, Auto: Lite once frames keep missing), the engine that bends the light (the
  * launcher's own real glass, or Kyant's lens), Wobble (the springs that overshoot: the sheet's bulge, the goo, the
@@ -113,7 +113,7 @@ internal fun labText(color: Color, size: Int, weight: FontWeight = FontWeight.No
         shadow = Shadow(Color.Black.copy(alpha = 0.45f), blurRadius = 6f),
     )
 
-private enum class LabTab(val label: String) { Study("Study sheet"), Slices("Slices"), Parts("Parts") }
+private enum class LabTab(val label: String) { Slices("Slices"), Parts("Parts") }
 
 @Composable
 fun DesignLab(onBack: () -> Unit, startTab: String? = null) {
@@ -129,7 +129,7 @@ fun DesignLab(onBack: () -> Unit, startTab: String? = null) {
     }
     val palette = tone?.roles ?: fromPicture
 
-    var tab by rememberSaveable { mutableStateOf(LabTab.entries.firstOrNull { it.name.equals(startTab, ignoreCase = true) } ?: LabTab.Study) }
+    var tab by rememberSaveable { mutableStateOf(LabTab.entries.firstOrNull { it.name.equals(startTab, ignoreCase = true) } ?: LabTab.Slices) }
     var quality by rememberSaveable { mutableStateOf("Auto") }
     var lens by rememberSaveable { mutableStateOf(false) }
     var wobble by rememberSaveable { mutableStateOf(true) }
@@ -184,7 +184,6 @@ fun DesignLab(onBack: () -> Unit, startTab: String? = null) {
                 )
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (tab) {
-                        LabTab.Study -> LabStudySheet(backdrop, say, Modifier.fillMaxSize())
                         LabTab.Slices -> LabSlices(backdrop, say, Modifier.fillMaxSize())
                         LabTab.Parts -> LabParts(backdrop, say, Modifier.fillMaxSize())
                     }

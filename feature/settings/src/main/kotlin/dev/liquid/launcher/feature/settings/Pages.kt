@@ -141,6 +141,7 @@ private val editorTabs: Map<String, Set<SettingsTab>> = mapOf(
     "backup" to setOf(SettingsTab.BEHAVIOUR, SettingsTab.MORE),
     "redirect" to setOf(SettingsTab.LOOK),
     "keyboard" to setOf(SettingsTab.LOOK, SettingsTab.BEHAVIOUR),
+    "animations" to setOf(SettingsTab.LOOK),
 )
 
 @Composable
@@ -192,6 +193,8 @@ private fun PageEditors(surface: String, tab: SettingsTab, store: SettingsStore,
             "Every option of your WM Keyboard theme on every button, chip, pill, sheet and menu, with a live preview, presets, import and export",
         ) { open(Screen.ThemeLab) }
         "wallpaper" to SettingsTab.LOOK -> WallpaperEditor()
+        // 0.18.0: each motion as a tile that plays it (WM Keyboard 0.6.9's Animations page).
+        "animations" to SettingsTab.LOOK -> AnimationsEditor(store)
         "wallpaperFolders" to SettingsTab.MORE -> VaultFoldersEditor()
         // 0.16.0 (D209–D211): the calendar's lists.
         "calendar" to SettingsTab.MORE -> CalendarsEditor(store)

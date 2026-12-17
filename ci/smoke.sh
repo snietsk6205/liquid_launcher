@@ -521,7 +521,7 @@ done
 
 clear_anr
 section "7a. Design lab (0.18.0): each tab draws and stays up"
-for tab in study slices parts; do
+for tab in slices parts; do
   adb shell am start --activity-clear-task -n "$SETTINGS_ACTIVITY" --es screen "designLab:$tab" >/dev/null
   if wait_top "SettingsActivity" 8; then pass "design lab '$tab' opens"; else fail "design lab '$tab' opens"; fi
   # The sheet rises and the strip rolls in: give the springs and the shaders time, then look.

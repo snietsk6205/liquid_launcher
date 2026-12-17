@@ -5,6 +5,7 @@ import androidx.compose.foundation.verticalScroll
 import android.app.ActivityOptions
 import android.graphics.Rect as AndroidRect
 import androidx.compose.animation.core.Animatable
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -153,7 +154,19 @@ internal fun FolderOverlay(
     val color = sheetContentColor(glass, lightBackground)
     val shape = RoundedCornerShape(32.dp)
     val appear = remember(folder.id) { Animatable(0f) }
-    LaunchedEffect(folder.id) { appear.animateTo(1f, Motion.enter()) }
+    // 0.18.0 (Animations): how the folder opens (Grow: as before) and how its apps come in.
+    val anim = Animations.current
+    val appsClock = remember(folder.id) { MotionClock() }
+    LaunchedEffect(folder.id) {
+        if (anim.folderApps != ArrivalMotion.OFF) {
+            launch { appsClock.play(appsClock.start(arrivalMs(anim.folderApps, opening = true).toFloat(), anim.folderSpeed)) }
+        }
+        if (anim.folder == PanelMotion.GROW) {
+            appear.animateTo(1f, Motion.enter())
+        } else {
+            appear.animateTo(1f, androidx.compose.animation.core.tween(MotionScale.ms((300 / anim.folderSpeed.coerceIn(0.25f, 4f)).toInt()), easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        }
+    }
     var name by remember(folder.id) { mutableStateOf(folder.name ?: "Folder") }
     // However the folder closes (back, outside tap, opening an app), keep the typed name.
     val latestName by androidx.compose.runtime.rememberUpdatedState(name)
@@ -185,6 +198,10 @@ internal fun FolderOverlay(
                 .onPlaced { if (it.isAttached) card = it.boundsInRoot() }
                 .graphicsLayer {
                     val p = appear.value
+                    if (anim.folder != PanelMotion.GROW) {
+                        panelPose(anim.folder, p)
+                        return@graphicsLayer
+                    }
                     alpha = p.coerceIn(0f, 1f)
                     // Grows out of the folder that was tapped.
                     val bounds = card
@@ -222,10 +239,27 @@ internal fun FolderOverlay(
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(16.dp))
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
+            // The folder's apps come in from the folder you tapped (a shockwave starts there).
+            val arrival = if (anim.folderApps == ArrivalMotion.OFF) {
+                null
+            } else {
+                remember(folder.id, anim.folderApps) {
+                    val from = run {
+                        val o = origin
+                        val c = card
+                        if (o != null && c != null && c.width > 0f && c.height > 0f) {
+                            androidx.compose.ui.geometry.Offset(((o.x - c.left) / c.width).coerceIn(0f, 1f), ((o.y - c.top) / c.height).coerceIn(0f, 1f))
+                        } else {
+                            androidx.compose.ui.geometry.Offset(0.5f, 0.5f)
+                        }
+                    }
+                    GridArrival(GridBoard(), anim.folderApps, { appsClock.ms }, from = from)
+                }
+            }
+            Column(Modifier.weight(1f, fill = false).arrivalBoard(arrival).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
                 for (row in entries.chunked(columns)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                        for (app in row) FolderApp(app, folder.id, color, grid, controller, Modifier.weight(1f))
+                        for (app in row) FolderApp(app, folder.id, color, grid, controller, Modifier.weight(1f).arrivalCell(arrival))
                         repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }

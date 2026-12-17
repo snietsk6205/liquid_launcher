@@ -16,4 +16,7 @@ object SettingsPreviews {
 
     /** 0.18.0 (D223): the Design Lab of the liquid redesign, drawn by the home module. */
     var designLab: (@Composable (tab: String?, onBack: () -> Unit) -> Unit)? = null
+
+    /** 0.18.0: one moving tile of the Animations page (kind, option, speed, replay count, accent, ink, modifier). */
+    var animationTile: (@Composable (kind: String, option: String, speed: Float, replay: Int, accent: androidx.compose.ui.graphics.Color, ink: androidx.compose.ui.graphics.Color, modifier: androidx.compose.ui.Modifier) -> Unit)? = null
 }

@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -323,10 +324,8 @@ fun SearchOverlay(
                         SuggestionRow(controller, suggestions, transition) { open(SearchResult.App(it)) }
                     }
                 } else {
-                    LazyColumn(Modifier.fillMaxWidth()) {
-                        items(results, key = { resultKey(it) }) { result ->
-                            ResultRow(result, claudeApp, Modifier.animateItem()) { open(result) }
-                        }
+                    ArrivingResults(results, Modifier.fillMaxWidth(), reverse = false) { result, motion ->
+                        ResultRow(result, claudeApp, Modifier.animateItem().then(motion)) { open(result) }
                     }
                 }
             }
@@ -1115,6 +1114,12 @@ internal fun SuggestionRow(controller: HomeController, suggestions: List<AppEntr
                     .graphicsLayer {
                         if (!staggered) return@graphicsLayer
                         val t = ((progress.value - 0.3f - i * 0.07f) / 0.38f).coerceIn(0f, 1f)
+                        // 0.18.0 (Animations): the picked results motion, played by search's own progress.
+                        val picked = Animations.current.results
+                        if (picked != WordMotion.OFF) {
+                            wordPose(picked, t, i)
+                            return@graphicsLayer
+                        }
                         val s = 0.55f + 0.45f * easeOutBack(t)
                         scaleX = s
                         scaleY = s
@@ -1322,13 +1327,39 @@ private fun BottomSearch(
                     if (askMode) AskClaudeHint(controller, claudeApp)
                 } else {
                     // The best result nearest the field and the thumb; rows slide as the ranking changes.
-                    LazyColumn(Modifier.fillMaxWidth().weight(1f), reverseLayout = true) {
-                        items(results, key = { resultKey(it) }) { result ->
-                            ResultRow(result, claudeApp, Modifier.animateItem()) { open(result) }
-                        }
+                    ArrivingResults(results, Modifier.fillMaxWidth().weight(1f), reverse = true) { result, motion ->
+                        ResultRow(result, claudeApp, Modifier.animateItem().then(motion)) { open(result) }
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * 0.18.0 (Animations): the results, each coming in with the picked motion as the list changes while you type, one a
+ * beat after the other from the one nearest the field (WM Keyboard's suggestion strip, #1860). Off: as before.
+ */
+@Composable
+private fun ArrivingResults(
+    results: List<SearchResult>,
+    modifier: Modifier,
+    reverse: Boolean,
+    row: @Composable androidx.compose.foundation.lazy.LazyItemScope.(SearchResult, Modifier) -> Unit,
+) {
+    val anim = Animations.current
+    val style = anim.results
+    val clock = remember { MotionClock() }
+    val keys = remember(results) { results.map { resultKey(it) } }
+    if (style != WordMotion.OFF) {
+        LaunchedEffect(keys) {
+            clock.play(clock.start((wordMs(style) + wordWaitMs(5)).toFloat(), anim.resultsSpeed))
+        }
+    }
+    LazyColumn(modifier, reverseLayout = reverse) {
+        itemsIndexed(results, key = { _, it -> resultKey(it) }) { i, result ->
+            val motion = if (style == WordMotion.OFF) Modifier else Modifier.graphicsLayer { wordPose(style, resultProgress(clock, style, i), i) }
+            row(result, motion)
         }
     }
 }

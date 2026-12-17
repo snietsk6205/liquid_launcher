@@ -32,6 +32,8 @@ object LauncherSettings {
         val Tags = SettingsSection("tags", "Drawer tabs and tags", "Your own drawer pages built from tags, and filtering the drawer by tag in one tap", "App drawer")
         val DrawerMotion = SettingsSection("drawerMotion", "Drawer motion", "Opening transition, scroll bar and scroll effects", "App drawer")
         val Motion = SettingsSection("motion", "Motion and haptics", "Opening apps and search, animation speed, haptic ticks", "Motion and feedback")
+        // 0.18.0: after WM Keyboard 0.6.9's Appearance › Animations (#1860).
+        val Animations = SettingsSection("animations", "Animations", "How the apps, search results, menus and folders come in, each with its own motion and speed", "Motion and feedback")
         val DrawerIndex = SettingsSection("drawerIndex", "Scroll index", "Letters at the edge of the drawer that bend to your finger: side, depth, width, bubble, haptics, sections at the top", "App drawer")
         val Menu = SettingsSection("menu", "Long-press menu", "Which entries appear and in what order", "Home screen")
         val HomeMenu = SettingsSection("homeMenu", "Home menu", "The two glass pills from holding empty space: items, order, labels", "Home screen")
@@ -59,7 +61,7 @@ object LauncherSettings {
             Theme, Wallpaper, Icons, Glass, Buttons, Effects, Clock,
             Home, Pill, Dock, Folders, HomeMenu, Menu, Gestures,
             Drawer, Tags, DrawerMotion, DrawerIndex, Search,
-            Motion, Notices,
+            Motion, Animations, Notices,
             Layouts, Backup,
             Study,
             Calendar, CalendarDays, CalendarWidget,
@@ -775,6 +777,113 @@ object LauncherSettings {
         title = "Speed of the launcher's animations",
         summary = "Menus, sheets, transitions and springs. The drawer has its own speed in Drawer motion",
         section = "motion", keywords = "animation speed duration fast slow motion",
+    )
+
+    // ---- 0.18.0: Animations (after WM Keyboard 0.6.9, Appearance › Animations, #1860; MIT, © 2026 Wasi Master) ----
+
+    /** The motions the drawer's apps can come in with as it opens (WM Keyboard's keyboard-opening motions). */
+    private val arrivalMotions = listOf(
+        "off" to "Off",
+        "spring" to "Spring: they rise from below as they grow, the bottom row first",
+        "domino" to "Domino: they turn over into place in a wave from the top left",
+        "shockwave" to "Shockwave: thrown out from where your finger is to their places",
+        "rows" to "Rows: the rows rise and tip upright, one after the other",
+        "curtain" to "Curtain: the two halves close in from the sides",
+        "origami" to "Origami: the grid unfolds upright from lying flat",
+        "rain" to "Rain: they drop in from above, each column in its own time",
+        "zoom" to "Zoom: the whole grid grows into place",
+        "slide" to "Slide: the whole grid slides up",
+        "fade" to "Fade",
+    )
+    val AnimDrawerApps = ChoiceSetting(
+        key = "anim.drawerApps", default = "off",
+        options = arrivalMotions,
+        title = "Apps as the drawer opens",
+        summary = "It follows your finger: half open, the apps are half way in, and they go back the same way as it closes",
+        section = "animations", keywords = "animation drawer apps open opening icons arrive stagger spring domino shockwave rain wave",
+    )
+    val AnimTabApps = ChoiceSetting(
+        key = "anim.tabApps", default = "off",
+        options = listOf(
+            "off" to "Off: the apps that stay glide to their new places",
+            "wave" to "Wave: they rise into place as they fade in, from the top left",
+            "waveZoom" to "Wave and zoom: the wave, each app growing as it comes",
+            "centerOut" to "From the middle: they spread out from it as they grow",
+            "curtain" to "Curtain: the outer columns first, with a tilt",
+            "flip" to "Flip: each app flips up about its foot, the bottom row first",
+            "rows" to "Rows: a row at a time from the top",
+            "sweep" to "Sweep: the rows slide in from the side",
+            "zoom" to "Zoom: the whole grid grows into place",
+            "slide" to "Slide: the whole grid slides up",
+            "fade" to "Fade",
+        ),
+        title = "Apps when the tab or tag changes",
+        section = "animations", keywords = "animation drawer tab tag filter change switch apps wave flip curtain",
+    )
+    val AnimTabSpeed = IntSetting(
+        key = "anim.tabSpeed", default = 100, min = 50, max = 200, step = 10, unit = "%",
+        title = "Tab change: speed",
+        section = "animations", keywords = "animation speed drawer tab change",
+    )
+    val AnimResults = ChoiceSetting(
+        key = "anim.results", default = "off",
+        options = listOf(
+            "off" to "Off",
+            "wave" to "Wave: each grows in from a little small and low, one after the other",
+            "bounce" to "Bounce: each drops in from above, dips past its place and settles",
+            "shrinkPop" to "Pop: each grows from small, a little past its size, and settles",
+            "zoomPop" to "Zoom pop: each shrinks from large, a little under its size, and settles",
+            "wobble" to "Wobble: each swings upright from a tilt, the next one tilted the other way",
+            "slideWave" to "Slide: they slide in from the side as they fade in",
+        ),
+        title = "Search results and suggestions",
+        summary = "As the results change while you type. The suggested apps play it as search opens, under your finger",
+        section = "animations", keywords = "animation search results suggestions words rows wave bounce wobble pop",
+    )
+    val AnimResultsSpeed = IntSetting(
+        key = "anim.resultsSpeed", default = 100, min = 50, max = 200, step = 10, unit = "%",
+        title = "Search results: speed",
+        section = "animations", keywords = "animation speed search results",
+    )
+    val AnimMenu = ChoiceSetting(
+        key = "anim.menu", default = "drop",
+        options = listOf(
+            "drop" to "Drop: grows out of the icon, wider and taller a little out of step (as before)",
+            "bounce" to "Bounce: grows past its size and settles back",
+            "zoom" to "Zoom: grows out of the icon from a point",
+            "slide" to "Slide: slides out of the icon",
+            "fade" to "Fade",
+        ),
+        title = "Long-press menu of an app",
+        section = "animations", keywords = "animation menu long press popup app bounce zoom slide fade",
+    )
+    val AnimMenuSpeed = IntSetting(
+        key = "anim.menuSpeed", default = 100, min = 50, max = 200, step = 10, unit = "%",
+        title = "Long-press menu: speed",
+        section = "animations", keywords = "animation speed menu popup",
+    )
+    val AnimFolder = ChoiceSetting(
+        key = "anim.folder", default = "grow",
+        options = listOf(
+            "grow" to "Grow: out of the folder you tapped, and back into it (as before)",
+            "slide" to "Slide: up from below",
+            "zoom" to "Zoom: from the middle of the screen",
+            "flip" to "Flip: turns over like a page",
+            "fade" to "Fade",
+        ),
+        title = "Opening a folder",
+        section = "animations", keywords = "animation folder open panel grow slide zoom flip fade",
+    )
+    val AnimFolderApps = ChoiceSetting(
+        key = "anim.folderApps", default = "off",
+        options = arrivalMotions,
+        title = "Apps in an opening folder",
+        section = "animations", keywords = "animation folder apps icons arrive stagger spring domino shockwave rain",
+    )
+    val AnimFolderSpeed = IntSetting(
+        key = "anim.folderSpeed", default = 100, min = 50, max = 200, step = 10, unit = "%",
+        title = "Folders: speed",
+        section = "animations", keywords = "animation speed folder",
     )
 
     val WidgetBackground = ChoiceSetting(
@@ -3162,6 +3271,7 @@ object LauncherSettings {
         GestureSwipeUp, GestureSwipeDown, GestureDoubleTap, GestureLongPress,
         GesturePinchIn, GesturePinchOut, GestureTwoUp, GestureTwoDown, GestureEdgeLeftUp, GestureEdgeLeftDown, GestureEdgeRightUp, GestureEdgeRightDown, GestureEdgeWidth,
         HapticsEnabled, HapticsStrength, HapticDrawer, HapticPickUp, LaunchAnimation, MotionStyle, MotionSpeed, UpdatesDaily,
+        AnimDrawerApps, AnimTabApps, AnimTabSpeed, AnimResults, AnimResultsSpeed, AnimMenu, AnimMenuSpeed, AnimFolder, AnimFolderApps, AnimFolderSpeed,
         WidgetBackground, WidgetRestyle,
         PillEnabled, PillSlots, PillPosition, PillOffset, PillWidth, PillHeight, PillCorner, PillIconSize,
         SearchCards,

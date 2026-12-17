@@ -14,8 +14,6 @@ headers: none of the files ported so far carries terms of its own beyond its pro
 
 Credited ideas, no code copied:
 
-- The polynomial smooth minimum (Inigo Quilez, article "smooth minimum", iquilezles.org), written from the formula in
-  `core/designsystem/.../LiquidGoo.kt`.
 - Snell's-law refraction through a rounded slab, written for the launcher's own glass (`LiquidShader.kt`, P4).
 
 ## Libraries

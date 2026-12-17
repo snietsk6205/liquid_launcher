@@ -388,7 +388,9 @@ internal fun ScrollIndex(
         // 0.10.2: the string lies between its two ends ("String: top end" and "bottom end"); the letters keep their
         // spacing in the middle of that stretch and get tighter when they would not fit.
         val spanTop = height * config.stringTop.coerceIn(0f, 0.9f)
-        val spanBottom = (height * config.stringBottom).coerceIn(spanTop + 1f, height)
+        // 0.18.0: a box laid out with no height (the drawer while it is still closing or opening) made this range
+        // empty and closed the launcher ("Cannot coerce value to an empty range", Med's log of build 168).
+        val spanBottom = (height * config.stringBottom).coerceIn(spanTop + 1f, maxOf(height, spanTop + 1f))
         val span = spanBottom - spanTop
         val spacing = minOf(with(density) { config.spacingDp.dp.toPx() }, (span - with(density) { 16.dp.toPx() }) / n).coerceAtLeast(1f)
         val top = spanTop + (span - spacing * n) / 2f
