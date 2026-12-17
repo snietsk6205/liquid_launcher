@@ -1664,6 +1664,7 @@ if resting; then pass "the video rests while the home screen is away"; else fail
 adb shell input keyevent KEYCODE_HOME
 sleep 1
 
+# 0.18.0: the home menu opens the Slices picker by default; "strip" asks for the strip whatever the setting says.
 # 0.17.0 (D218): from the video wallpaper to a still picture of the wallpaper strip, the switch Med saw freeze. It is
 # timed in the debug log ("Wallpaper switch (strip, from a video): ... longest frame ..."). The emulator draws and
 # decodes in software, so its numbers only compare one build with another, never with the phone.
@@ -1671,7 +1672,7 @@ section "11d. From a video to a picture: the switch timed"
 SWITCH0=$(grep -c "Wallpaper switch (strip, from a video)" "$LOG" || true)
 switched() { [ "$(grep -c "Wallpaper switch (strip, from a video)" "$LOG" || true)" -gt "$SWITCH0" ]; }
 wait_log "video wallpaper: playing" 10 || true
-adb shell am start -n "$HOME_ACTIVITY" --es dev.liquid.launcher.OPEN wallpaper >/dev/null 2>&1
+adb shell am start -n "$HOME_ACTIVITY" --es dev.liquid.launcher.OPEN strip >/dev/null 2>&1
 wait_screen 11d-strip "Strip picture" 8 || true
 # Let the strip settle before tapping (run 151: a tap on a strip still rising missed).
 sleep 1.5

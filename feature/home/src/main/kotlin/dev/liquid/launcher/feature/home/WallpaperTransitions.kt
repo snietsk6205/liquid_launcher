@@ -406,8 +406,10 @@ internal object WallpaperTransitions {
     fun warmUp() {
         if (warmed) return
         warmed = true
-        val ok = sources.keys.filter { shader(it) != null }
-        val failed = sources.keys - ok.toSet()
+        val ok = sources.keys.filter { shader(it) != null }.toMutableList()
+        val failed = (sources.keys - ok.toSet()).toMutableList()
+        // 0.18.0: sand's cut shader too (made per transition in SandTransition), so the emulator test checks it.
+        if (runCatching { RuntimeShader(SAND_CUT_SHADER) }.isSuccess) ok += "sand" else failed += "sand"
         dev.liquid.launcher.core.common.DebugLog.event(
             "Wallpaper",
             "transition shaders ready: " + ok.joinToString(", ") + if (failed.isEmpty()) "" else "; failed: " + failed.joinToString(", "),

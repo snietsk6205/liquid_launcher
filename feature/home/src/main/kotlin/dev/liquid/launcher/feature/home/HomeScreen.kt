@@ -487,6 +487,11 @@ private fun HomeScreenBody(
                     controller.closeAll()
                     controller.wallpaperSlices = true
                 }
+                // 0.18.0: the strip whatever Settings › Wallpaper › Picker says (the emulator test's 11d).
+                "strip" -> {
+                    controller.closeAll()
+                    controller.wallpaperStrip = true
+                }
                 "layouts" -> controller.run(LauncherAction.Layouts)
                 // 0.18.0: the Med HQ icon in an app list.
                 "medhq" -> {

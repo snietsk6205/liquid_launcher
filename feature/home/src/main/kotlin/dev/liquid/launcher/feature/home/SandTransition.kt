@@ -211,7 +211,7 @@ private fun place(pattern: SandPattern, g: Grains, i: Int, u: Float, w: Float, h
     out[1] = y
 }
 
-private const val CUT_SHADER = """
+internal const val SAND_CUT_SHADER = """
     uniform shader image;
     uniform shader depart;
     uniform float2 size;
@@ -237,7 +237,7 @@ internal fun SandTransition(shot: ImageBitmap, progress: () -> Float, patternId:
     }
     val cut = remember(grains) {
         runCatching {
-            RuntimeShader(CUT_SHADER).apply {
+            RuntimeShader(SAND_CUT_SHADER).apply {
                 val map = BitmapShader(grains.departMap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
                 map.filterMode = BitmapShader.FILTER_MODE_NEAREST
                 setInputShader("depart", map)

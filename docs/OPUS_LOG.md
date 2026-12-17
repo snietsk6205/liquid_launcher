@@ -981,7 +981,7 @@ of the three tabs are the first look.
 ### Exact next step
 Med's report on the Phase 1 checklist; then Phase 2 (HQ icon, opening Med HQ directly), after his OK.
 
-## Entry 24: 0.18.0 released: Animations, Slices picker, transitions and sand, Med HQ icon (2026-12-17)
+## Entry 24: 0.18.0 built: Animations, Slices picker, transitions and sand, Med HQ icon (2026-12-17)
 
 **Asked by Med:** ship it, in one version, with a report. The Study sheet was too complex: a minimal one in a later
 session; the Lab's Study tab removed. Copy and improve WM Keyboard's latest "Animations" update (read from its repo).
@@ -998,9 +998,11 @@ All of Phases 2–5. He adds the four signing secrets.
 | Phase 3: spring tokens, baseline profile, R8 full (default) | Done (D228) |
 | THIRD_PARTY.md: WM Keyboard animations, gl-transitions per author | Done |
 | Unit tests, release build | Pass; APK 8,091,125 bytes (0.17.0: about 7.96 MB) |
+| Emulator test | Run 169: 15 of 15 shaders compile (7.0); the drawer part failed 11d (it asked for the strip and got Slices) and with it 11f (the wallpaper stayed a video). 11d now asks for \"strip\"; sand's shader joined the compile check |
+| Release | Not published: CI found SIGNING_KEYSTORE_BASE64 and SIGNING_KEY_ALIAS but not SIGNING_STORE_PASSWORD and SIGNING_KEY_PASSWORD, so the APK keeps the public key and the release job refuses it |
 | Phone test | Med |
 
 Not verified here: how anything looks or moves (no KVM, no phone). CI's emulator run is the first device check.
 
 ### Exact next step
-Med's report on 0.18.0; then the minimal Study sheet.
+Med adds the two password secrets, then Actions › Build › Run workflow on `redesign/liquid` with "Publish a release" ticked. Then his report on 0.18.0, then the minimal Study sheet.
