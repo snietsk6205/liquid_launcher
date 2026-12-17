@@ -22,6 +22,17 @@ internal object WallpaperTransitions {
     /** Every style, in the order the setting lists them. */
     val styles = listOf("liquid", "ripple", "pill", "ink", "shine", "melt", "zoom", "depth", "slide", "fade", "none")
 
+    /** 0.18.0: a short name for a chip (the Slices picker's apply sheet). */
+    fun label(style: String): String = when (style) {
+        "random" -> "Random"
+        "pill" -> "Liquid wipe"
+        "fade" -> "Cross-fade"
+        else -> style.replaceFirstChar { it.uppercase() }
+    }
+
+    /** 0.18.0: "random" as one of the styles (never None), anything else as it is. */
+    fun resolve(style: String): String = if (style == "random") styles.filter { it != "none" }.random() else style
+
     /** The curve progress follows: shader styles sweep at a steady pace, the others decelerate softly. */
     fun easing(style: String): Easing = when (style) {
         "ripple", "pill", "ink", "shine", "melt" -> CubicBezierEasing(0.35f, 0f, 0.25f, 1f)

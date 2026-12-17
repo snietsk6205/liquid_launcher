@@ -141,6 +141,8 @@ internal fun WallpaperEditor() {
                 "search, all seen live on the real screens before you apply."
         )
         Button(onClick = { openOnHome(context, "wallpaper") }, modifier = Modifier.padding(top = 8.dp)) { Text("Open the wallpaper screen") }
+        // 0.18.0 (Phase 4): the Slices picker.
+        Button(onClick = { openOnHome(context, "slices") }, modifier = Modifier.padding(top = 8.dp)) { Text("Open the Slices picker") }
         BodyText(
             "Quick switch: hold empty space on the home screen → Wallpaper shows your favourites and recent wallpapers in one row, with Shuffle. " +
                 "A saved layout can bring its own wallpaper (\"Only for the layout\" in the wallpaper screen).",

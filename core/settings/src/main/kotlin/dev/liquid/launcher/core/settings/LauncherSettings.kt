@@ -2315,6 +2315,17 @@ object LauncherSettings {
         summary = "When the wallpaper or the layout changes: wallpaper, icons and widgets change together. Ripple, ink, shine and melt run on the GPU",
         section = "wallpaper", keywords = "wallpaper transition crossfade fade animation layout switch",
     )
+    /** 0.18.0 (Phase 4): what the home menu's Wallpaper opens. */
+    val WallpaperPicker = ChoiceSetting(
+        key = "wallpaper.picker", default = "slices",
+        options = listOf(
+            "slices" to "Slices: the whole library as tall slices, with colour chips and Home, Lock or Both",
+            "strip" to "The strip: favourites and recent wallpapers in one row (as before 0.18.0)",
+        ),
+        title = "Wallpaper from the home menu",
+        summary = "Hold empty space › Wallpaper. In Slices, tap the picture in the middle to choose where it goes, its transition and speed",
+        section = "wallpaper", keywords = "wallpaper picker slices strip skwd home menu quick switch",
+    )
     val WallpaperTransitionMs = IntSetting(
         key = "wallpaper.transitionMs", default = 520, min = 200, max = 1400, step = 40, unit = "ms",
         title = "Transition length",
@@ -3294,7 +3305,7 @@ object LauncherSettings {
         KeyboardWallpaper, KeyboardWallpaperLook, KeyboardWallpaperSlot, KeyboardWallpaperLast, KeyboardWallpaperThemes,
         KeyboardWallpaperPlace, KeyboardWallpaperFolder, KeyboardWallpaperPlaceNow, KeyboardWallpaperPlaceCheck, KeyboardWallpaperHiddenSeen,
         HomeMenuSetup, HomeMenuActions, HomeMenuLabels, HomeMenuSink,
-        WallpaperHomeBlur, WallpaperHomeDim, WallpaperLockToo, WallpaperSystemWrite, WallpaperHistory, WallpaperLibrarySort, WallpaperParallax, WallpaperTransition, WallpaperTransitionMs,
+        WallpaperHomeBlur, WallpaperHomeDim, WallpaperLockToo, WallpaperSystemWrite, WallpaperHistory, WallpaperLibrarySort, WallpaperParallax, WallpaperPicker, WallpaperTransition, WallpaperTransitionMs,
         WallpaperRotation, WallpaperRotationPool, WallpaperRotationShuffle, WallpaperRotationMinutes, WallpaperRotationTimes, LayoutsAutoSave,
         LayoutsOwnWallpaper, LayoutsOwnRecents, LayoutsOwnCollection, LayoutsTransition, WallpaperHomeSaturation, WallpaperHomeTint, WallpaperHomeTintAmount,
         WallpaperLockMode, WallpaperLockPicture, Migrated0160, Migrated0170, WallpaperStripFolders, WallpaperStripFolderCount,

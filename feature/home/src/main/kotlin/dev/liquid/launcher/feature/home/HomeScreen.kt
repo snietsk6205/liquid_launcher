@@ -482,6 +482,11 @@ private fun HomeScreenBody(
         LaunchedEffect(returnState.request) {
             when (returnState.request) {
                 "wallpaper" -> controller.run(LauncherAction.Wallpaper)
+                // 0.18.0: Settings › Wallpaper › Slices picker.
+                "slices" -> {
+                    controller.closeAll()
+                    controller.wallpaperSlices = true
+                }
                 "layouts" -> controller.run(LauncherAction.Layouts)
                 "today" -> controller.run(LauncherAction.Today)
                 "study" -> {
@@ -1095,6 +1100,10 @@ private fun HomeScreenBody(
         }
         Presence(if (live && controller.wallpaperStrip) Unit else null, onClose = { controller.back() }) {
             WallpaperStrip(glass, lightBackground, overlayBackdrop, controller)
+        }
+        // 0.18.0 (Phase 4): the Slices picker.
+        Presence(if (live && controller.wallpaperSlices) Unit else null, onClose = { controller.back() }) {
+            SlicesPicker(glass, lightBackground, overlayBackdrop, controller)
         }
         // 0.13.0 (D178): the flashcards due, from the pill's live item or a card search found.
         Presence(if (live) controller.reviewSheet else null, onClose = { controller.back() }) { start ->

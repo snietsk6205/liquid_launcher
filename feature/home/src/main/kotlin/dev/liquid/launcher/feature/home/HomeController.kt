@@ -448,6 +448,7 @@ class HomeController(
         if (searchOpen || search.value > 0f) closeSearch(immediately = true)
         homeMenu = false
         wallpaperStrip = false
+        wallpaperSlices = false
         layoutsSheet = false
         widgetPicker = false
         openFolder = null
@@ -1496,6 +1497,9 @@ class HomeController(
     /** The wallpaper strip from the home menu. */
     var wallpaperStrip by mutableStateOf(false)
 
+    /** 0.18.0 (Phase 4): the Slices picker, from the home menu's Wallpaper (or Settings). */
+    var wallpaperSlices by mutableStateOf(false)
+
     /** Announces something as a glass notice (see NoticeHost); which kinds show is a setting. */
     fun notice(kind: dev.liquid.launcher.core.common.NoticeKind, text: String, detail: String? = null, action: LauncherAction? = null) =
         dev.liquid.launcher.core.common.Notices.post(kind, text, detail, action?.encode())
@@ -1513,6 +1517,8 @@ class HomeController(
         style: String? = null,
         /** 0.17.0 (D218): what changes, for the timing line in the debug log ("strip", "layout", …). */
         what: String = "change",
+        /** 0.18.0: the transition's length against the setting's (the Slices picker's Fast 0.6, Slow 1.6). */
+        lengthScale: Float = 1f,
     ) {
         transitionJob?.cancel()
         switchWatch?.cancel()
@@ -1552,7 +1558,7 @@ class HomeController(
                         transitionProgress.animateTo(
                             1f,
                             androidx.compose.animation.core.tween(
-                                MotionScale.ms((data.settings.get(LauncherSettings.WallpaperTransitionMs) * WallpaperTransitions.lengthFactor(style)).toInt()),
+                                MotionScale.ms((data.settings.get(LauncherSettings.WallpaperTransitionMs) * WallpaperTransitions.lengthFactor(style) * lengthScale).toInt()),
                                 easing = WallpaperTransitions.easing(style),
                             ),
                         )
@@ -1628,6 +1634,10 @@ class HomeController(
         noticeText: String = "New wallpaper",
         noticeDetail: String? = null,
         noticeAction: LauncherAction? = null,
+        /** 0.18.0 (the Slices picker): its own transition, length and lock screen; null: the settings'. */
+        style: String? = null,
+        lengthScale: Float = 1f,
+        lock: Boolean? = null,
     ) {
         dev.liquid.launcher.core.common.ColourTiming.begin("wallpaper switch")
         changeScreen(
@@ -1644,10 +1654,26 @@ class HomeController(
             },
             after = { prepared ->
                 offerWallpaperUndo(noticeText, noticeDetail, noticeAction)
-                Wallpapers.persist(context, data, prepared)?.let { toast("Could not set the wallpaper: $it") }
+                Wallpapers.persist(context, data, prepared, lock = lock)?.let { toast("Could not set the wallpaper: $it") }
             },
-            what = if (noticeAction == LauncherAction.Wallpaper) "shuffle" else "strip",
+            style = style,
+            what = if (noticeAction == LauncherAction.Wallpaper) "shuffle" else if (style != null) "slices" else "strip",
+            lengthScale = lengthScale,
         )
+    }
+
+    /** 0.18.0 (the Slices picker's "Lock"): [pick] on the lock screen only; the home screen stays as it is. */
+    fun applyLockWallpaper(pick: WallpaperPick) {
+        scope.launch {
+            val prepared = Wallpapers.prepare(context, data, pick) ?: run {
+                toast("Could not read that picture")
+                return@launch
+            }
+            val error = WallpaperStore.get(context).setLockScreen(prepared.bitmap)
+            dev.liquid.launcher.core.common.DebugLog.event("Wallpaper", "lock screen wallpaper from the Slices picker: " + (error ?: "set"))
+            if (error != null) toast("Could not set the lock screen: $error")
+            else notice(dev.liquid.launcher.core.common.NoticeKind.Wallpaper, "Lock screen wallpaper set")
+        }
     }
 
     fun shuffleWallpaper() {
@@ -2001,6 +2027,7 @@ class HomeController(
         tagApps = null
         homeMenu = false
         wallpaperStrip = false
+        wallpaperSlices = false
         layoutsSheet = false
         wallpaperStudio = false
         if (todaySheet || hub.value > 0f) closeHub(immediately)
@@ -2035,6 +2062,7 @@ class HomeController(
             savingLayout -> savingLayout = false
             homeMenu -> homeMenu = false
             wallpaperStrip -> wallpaperStrip = false
+            wallpaperSlices -> wallpaperSlices = false
             layoutsSheet -> layoutsSheet = false
             wallpaperStudio -> if (wallpaperStudioBack?.invoke() != true) wallpaperStudio = false
             todaySheet -> closeHub()
@@ -2690,7 +2718,8 @@ class HomeController(
             LauncherAction.Wallpaper -> {
                 closeAll()
                 if (editMode) exitEdit()
-                wallpaperStrip = true
+                // 0.18.0 (Phase 4): the Slices picker, or the strip as before (Settings › Wallpaper).
+                if (data.settings.get(LauncherSettings.WallpaperPicker) == "slices") wallpaperSlices = true else wallpaperStrip = true
             }
             LauncherAction.WallpaperStudio -> {
                 closeAll()

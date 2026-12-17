@@ -246,6 +246,8 @@ object Wallpapers {
         layout: String? = ownLayout(data),
         /** False when its use was already counted (the wallpaper screen counts it as it shows). */
         markUsed: Boolean = true,
+        /** 0.18.0 (the Slices picker's Home or Both): the lock screen too or not; null: the setting's. */
+        lock: Boolean? = null,
     ): String? {
         val store = WallpaperStore.get(context)
         // 0.16.0 (D207): a video meant for the phone's live wallpaper keeps it (its still is not handed over); anything
@@ -261,7 +263,7 @@ object Wallpapers {
             (live && ours) to (System.nanoTime() - t) / 1_000_000
         }
         if (live || keepLive || liveMs > 20) DebugLog.event("Wallpaper", "live wallpaper: told what to play in $liveMs ms (off the main thread)" + if (live) ", a video for the phone's wallpaper" else ", nothing (a still picture now)")
-        val error = store.persist(prepared.bitmap, lockToo(data), system = if (keepLive) WallpaperStore.SystemWrite.Never else system)
+        val error = store.persist(prepared.bitmap, lock ?: lockToo(data), system = if (keepLive) WallpaperStore.SystemWrite.Never else system)
         // A folder's picture picked by hand joins the library; one an automatic change used is kept as a saved copy
         // (0.16.0, D206: until then it was not kept at all), so recents, the layouts and Undo work while its folder cannot
         // be read (the Vault paused).
