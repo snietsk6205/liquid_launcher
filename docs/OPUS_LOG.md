@@ -980,3 +980,27 @@ of the three tabs are the first look.
 
 ### Exact next step
 Med's report on the Phase 1 checklist; then Phase 2 (HQ icon, opening Med HQ directly), after his OK.
+
+## Entry 24: 0.18.0 released: Animations, Slices picker, transitions and sand, Med HQ icon (2026-12-17)
+
+**Asked by Med:** ship it, in one version, with a report. The Study sheet was too complex: a minimal one in a later
+session; the Lab's Study tab removed. Copy and improve WM Keyboard's latest "Animations" update (read from its repo).
+All of Phases 2–5. He adds the four signing secrets.
+
+| Point | State |
+|---|---|
+| Build 168 crash ("Cannot coerce value to an empty range"): retraced with a local mapping to `ScrollIndex.kt:391` | Fixed (D229) |
+| Lab Study tab, `LiquidGoo.kt` | Removed (D229) |
+| Animations page after WM Keyboard 0.6.9 (#1860) | Done (D224), tested (`AnimationPosesTest`) |
+| Phase 4: Slices picker | Done (D225) |
+| Phase 5: eleven transitions, sand | Done (D226); shaders compile only on a device: emulator test 7.0 checks it |
+| Phase 2: Med HQ icon | Done (D227); no Shizuku fallback, no accessibility fast mode (reasons in D227) |
+| Phase 3: spring tokens, baseline profile, R8 full (default) | Done (D228) |
+| THIRD_PARTY.md: WM Keyboard animations, gl-transitions per author | Done |
+| Unit tests, release build | Pass; APK 8,091,125 bytes (0.17.0: about 7.96 MB) |
+| Phone test | Med |
+
+Not verified here: how anything looks or moves (no KVM, no phone). CI's emulator run is the first device check.
+
+### Exact next step
+Med's report on 0.18.0; then the minimal Study sheet.

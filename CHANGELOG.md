@@ -6,28 +6,46 @@ Updates screen shows it before you install, and the launcher shows it once after
 
 Versions marked *not published on its own* were built but came to the phone inside the next release.
 
-## 0.18.0 — in progress
+## 0.18.0 — 2026-12-17
 
 ### Added
-- Med HQ: an icon that opens Claude's Artifacts in one tap. Add it from the widget list (Widgets in the home menu or in edit mode),
-  under Liquid Launcher; it takes the shape of your icons and the accent of your wallpaper. Claude does not let other apps open that screen, so the
-  launcher keeps Claude's own home-screen widget, invisible, and presses its "Artifacts" button for you. The first time,
-  Android may ask to let Liquid Launcher add Claude's widget: tick "Always allow" and allow it. If anything is missing
-  (the widget not allowed or not drawn yet), Med HQ opens the Claude app instead, and the debug log says why under
-  "Med HQ".
-- "Med HQ: Claude's Artifacts" is also an action for gestures, the pill and the home menu.
-- Design lab (Settings › Diagnostics › Open the Design lab): the liquid redesign over your wallpaper with sample data,
-  to judge before anything changes in the launcher. Three tabs: the new Study sheet (one liquid surface whose top bulges
-  when pulled past its ends; the next exam as a capsule of liquid that waves and tilts with the phone; today's classes
-  as a time river; the study field and its "Study with Claude" drop that melt together while you type; tasks that flow
-  into "x/3 done"; the cards as a glass deck; absences as beads; Quiz me, the board and the note field riding the
-  keyboard), the Slices wallpaper strip (ported from skwd-wall, with its sizes to try) and the glass parts alone. Toggles
-  for the glass (Full, Lite, Auto), Wobble, the engine and the Feel. Its buttons only say what the real sheet would do.
+- **Animations** (Settings › Motion › Animations), after WM Keyboard 0.6.9's animations page, with a looping preview
+  tile for each choice and a speed for each motion (50–200 %):
+  - Drawer apps (off by default): spring, domino, shockwave, rows, curtain, origami, rain, zoom, slide or fade. They
+    follow the drawer as your finger pulls it, stop when it stops, and go back the same way when it closes.
+  - Changing drawer tab: wave, wave and zoom, from the centre, curtain, flip, rows, sweep, zoom, slide or fade.
+  - Search results and suggestions: wave, bounce, shrink and pop, zoom and pop, wobble or slide wave.
+  - The long-press menu: drop (as before), bounce, zoom, slide or fade.
+  - Folders: grow (as before), slide, zoom, flip or fade; and how their apps arrive.
+- **Slices wallpaper picker** (home menu › Wallpaper, or Settings › Wallpaper › Open the Slices picker), ported from
+  skwd-wall: your library and the newest pictures of your linked folders as tilted slices you swipe through, colour
+  chips to filter by hue, a blurred live preview behind, Shuffle, and an apply sheet: Home, Lock or Both, the
+  transition (or Random) and its speed. "Library and more" opens the full wallpaper screen. Settings › Wallpaper ›
+  Picker chooses between Slices and the old strip.
+- Eleven new wallpaper transitions: burn, glitch, cross warp, pixelate, iris, slats, wipe, Perlin, zoom blur, shatter
+  and **sand**. Sand breaks the old wallpaper into grains that blow away in a pattern of your choice (tornado, galaxy,
+  Möbius, helix, bloom, donut, maelstrom, murmuration, or random) and thins its grains by itself if the phone can't
+  keep up.
+- **Med HQ** is now also an icon in the app drawer and in the system's app list. It opens Claude's Artifacts the same
+  way as the Med HQ widget: through Claude's own widget, kept invisible on the home screen. If Claude changes that
+  widget, it opens the Claude app instead and the debug log says why.
+- Med HQ as a home-screen widget (from the widget list, under Liquid Launcher) and as an action for gestures, the pill
+  and the home menu. The first time, Android may ask to let Liquid Launcher add Claude's widget: tick "Always allow".
+- Design lab (Settings › Diagnostics › Open the Design lab): the Slices strip with its sizes to try, and the glass
+  parts alone, over your wallpaper.
 
 ### Changed
+- The launcher's code is compiled ahead of time after an update (a baseline profile), so the first opens of the
+  drawer, search and the wallpaper screens are smoother.
 - Release APKs are signed with the private key (the same as Liquid Vault's) through Android's key rotation, so the
   launcher updates in place and keeps everything. Once a rotated build is installed, builds signed only with the old,
   public key cannot replace it.
+
+### Removed
+- The Design lab's Study tab: the Study sheet will get a simpler, minimal redesign later.
+
+### Fixed
+- A crash when the drawer's letter index was laid out with no height (build 168).
 
 ## 0.17.0 — 2026-12-05
 
