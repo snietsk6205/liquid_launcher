@@ -126,6 +126,12 @@ internal fun WallpaperImage(
 @Composable
 internal fun TransitionOverlay(controller: HomeController, style: String) {
     val shot = controller.transitionShot ?: return
+    // 0.18.0 (Phase 5): sand draws its own grains over the picture it cuts away.
+    if (style == "sand") {
+        val pattern = remember { controller.data.settings.get(LauncherSettings.WallpaperSandPattern) }
+        SandTransition(shot, { controller.transitionProgress.value }, pattern)
+        return
+    }
     Image(
         bitmap = shot,
         contentDescription = null,

@@ -2302,6 +2302,18 @@ object LauncherSettings {
         "ink" to "Ink: dissolves in soft clouds",
         "shine" to "Shine: a pane of glass sweeps across",
         "melt" to "Melt: runs down like paint",
+        // 0.18.0 (Phase 5): from gl-transitions (MIT), and the launcher's own shatter and sand.
+        "burn" to "Burn: it burns away in glowing patches",
+        "glitch" to "Glitch: colour-shifted blocks as it fades",
+        "crosswarp" to "Cross warp: it zooms away, sweeping from right to left",
+        "pixelate" to "Pixelate: it breaks into squares as it fades",
+        "iris" to "Iris: a soft circle opens from where you tapped",
+        "slats" to "Slats: the new screen shows through widening slats",
+        "wipe" to "Wipe: a soft diagonal wipe",
+        "perlin" to "Noise: the new screen appears through blobs",
+        "zoomblur" to "Zoom blur: it streaks away into a blur",
+        "shatter" to "Shatter: it breaks into tiles that drop away",
+        "sand" to "Sand: it blows away as grains (Sand pattern below)",
         "zoom" to "Zoom: you pass through the old screen",
         "depth" to "Depth: the old one sinks, the new one comes forward",
         "slide" to "Slide",
@@ -2325,6 +2337,18 @@ object LauncherSettings {
         title = "Wallpaper from the home menu",
         summary = "Hold empty space › Wallpaper. In Slices, tap the picture in the middle to choose where it goes, its transition and speed",
         section = "wallpaper", keywords = "wallpaper picker slices strip skwd home menu quick switch",
+    )
+    /** 0.18.0 (Phase 5): the shape the sand flies in. */
+    val WallpaperSandPattern = ChoiceSetting(
+        key = "wallpaper.sandPattern", default = "random",
+        options = listOf(
+            "random" to "A different one each time",
+            "tornado" to "Tornado", "galaxy" to "Galaxy", "mobius" to "Möbius", "helix" to "Helix",
+            "bloom" to "Bloom", "donut" to "Donut", "maelstrom" to "Maelstrom", "murmuration" to "Murmuration",
+        ),
+        title = "Sand pattern",
+        summary = "For the Sand transition: the grains of the old screen fly off along it",
+        section = "wallpaper", keywords = "wallpaper transition sand particles grains tornado galaxy mobius helix bloom donut maelstrom murmuration",
     )
     val WallpaperTransitionMs = IntSetting(
         key = "wallpaper.transitionMs", default = 520, min = 200, max = 1400, step = 40, unit = "ms",
@@ -3305,7 +3329,7 @@ object LauncherSettings {
         KeyboardWallpaper, KeyboardWallpaperLook, KeyboardWallpaperSlot, KeyboardWallpaperLast, KeyboardWallpaperThemes,
         KeyboardWallpaperPlace, KeyboardWallpaperFolder, KeyboardWallpaperPlaceNow, KeyboardWallpaperPlaceCheck, KeyboardWallpaperHiddenSeen,
         HomeMenuSetup, HomeMenuActions, HomeMenuLabels, HomeMenuSink,
-        WallpaperHomeBlur, WallpaperHomeDim, WallpaperLockToo, WallpaperSystemWrite, WallpaperHistory, WallpaperLibrarySort, WallpaperParallax, WallpaperPicker, WallpaperTransition, WallpaperTransitionMs,
+        WallpaperHomeBlur, WallpaperHomeDim, WallpaperLockToo, WallpaperSystemWrite, WallpaperHistory, WallpaperLibrarySort, WallpaperParallax, WallpaperPicker, WallpaperTransition, WallpaperSandPattern, WallpaperTransitionMs,
         WallpaperRotation, WallpaperRotationPool, WallpaperRotationShuffle, WallpaperRotationMinutes, WallpaperRotationTimes, LayoutsAutoSave,
         LayoutsOwnWallpaper, LayoutsOwnRecents, LayoutsOwnCollection, LayoutsTransition, WallpaperHomeSaturation, WallpaperHomeTint, WallpaperHomeTintAmount,
         WallpaperLockMode, WallpaperLockPicture, Migrated0160, Migrated0170, WallpaperStripFolders, WallpaperStripFolderCount,

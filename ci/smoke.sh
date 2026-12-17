@@ -520,6 +520,18 @@ for screen in "" setup diagnostics log updates; do
 done
 
 clear_anr
+section "7.0 Transition shaders compile (0.18.0: the gl-transitions ports and shatter)"
+if wait_log "transition shaders ready" 10; then
+  line=$(grep -o "transition shaders ready: .*" "$LOG" | tail -1)
+  case "$line" in
+    *failed*) fail "every transition shader compiles: $line" ;;
+    *) pass "every transition shader compiles: $line" ;;
+  esac
+else
+  note "no transition shader line in the log yet"
+fi
+
+clear_anr
 section "7a. Design lab (0.18.0): each tab draws and stays up"
 for tab in slices parts; do
   adb shell am start --activity-clear-task -n "$SETTINGS_ACTIVITY" --es screen "designLab:$tab" >/dev/null
@@ -823,7 +835,9 @@ if on_screen 11-menu "Wallpaper" exact && on_screen 11-menu "Layouts" exact; the
 if tap_text 11-menu "Wallpaper" exact; then
   wait_screen 11-strip "Library and more" 6 exact || true
   peek 11-strip
-  if on_screen 11-strip "Library and more" exact && on_screen 11-strip "Shuffle" exact; then pass "home menu opens the wallpaper strip"; else fail "home menu opens the wallpaper strip"; fi
+  if on_screen 11-strip "Library and more" exact && on_screen 11-strip "Shuffle" exact; then pass "home menu opens the wallpaper picker"; else fail "home menu opens the wallpaper picker"; fi
+  # 0.18.0 (Phase 4): the picker is Slices by default.
+  if grep -q "Slices picker:" "$LOG"; then pass "the picker is Slices: $(grep -o 'Slices picker: [^)]*)' "$LOG" | tail -1)"; else fail "the home menu's Wallpaper opens the Slices picker"; fi
   if tap_text 11-strip "Library and more" exact; then
     wait_screen 11-wallpaper "Recent" 6 exact || true
     peek 11-wallpaper

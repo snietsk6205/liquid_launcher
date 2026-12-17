@@ -20,13 +20,24 @@ import androidx.compose.ui.unit.dp
  */
 internal object WallpaperTransitions {
     /** Every style, in the order the setting lists them. */
-    val styles = listOf("liquid", "ripple", "pill", "ink", "shine", "melt", "zoom", "depth", "slide", "fade", "none")
+    val styles = listOf(
+        "liquid", "ripple", "pill", "ink", "shine", "melt",
+        // 0.18.0 (Phase 5): ported from gl-transitions (MIT; see below), and the launcher's own shatter and sand.
+        "burn", "glitch", "crosswarp", "pixelate", "iris", "slats", "wipe", "perlin", "zoomblur", "shatter", "sand",
+        "zoom", "depth", "slide", "fade", "none",
+    )
+
+    /** 0.18.0: the styles drawn by a shader with the common uniforms (image, size, progress, origin, density). */
+    private val ported = setOf("burn", "glitch", "crosswarp", "pixelate", "iris", "slats", "wipe", "perlin", "zoomblur", "shatter")
 
     /** 0.18.0: a short name for a chip (the Slices picker's apply sheet). */
     fun label(style: String): String = when (style) {
         "random" -> "Random"
         "pill" -> "Liquid wipe"
         "fade" -> "Cross-fade"
+        "crosswarp" -> "Cross warp"
+        "zoomblur" -> "Zoom blur"
+        "perlin" -> "Noise"
         else -> style.replaceFirstChar { it.uppercase() }
     }
 
@@ -35,7 +46,8 @@ internal object WallpaperTransitions {
 
     /** The curve progress follows: shader styles sweep at a steady pace, the others decelerate softly. */
     fun easing(style: String): Easing = when (style) {
-        "ripple", "pill", "ink", "shine", "melt" -> CubicBezierEasing(0.35f, 0f, 0.25f, 1f)
+        "ripple", "pill", "ink", "shine", "melt", "burn", "iris", "slats", "wipe", "perlin", "shatter", "sand" -> CubicBezierEasing(0.35f, 0f, 0.25f, 1f)
+        "glitch", "crosswarp", "pixelate", "zoomblur" -> CubicBezierEasing(0.45f, 0f, 0.35f, 1f)
         else -> CubicBezierEasing(0.2f, 0f, 0f, 1f)
     }
 
@@ -44,6 +56,9 @@ internal object WallpaperTransitions {
         "ripple", "ink", "melt" -> 1.35f
         "pill" -> 1.25f
         "shine" -> 1.2f
+        "burn", "perlin", "shatter" -> 1.4f
+        "sand" -> 3.2f
+        "slats", "iris", "wipe", "crosswarp" -> 1.15f
         else -> 1f
     }
 
@@ -168,7 +183,205 @@ internal object WallpaperTransitions {
         }
     """
 
-    private val sources = mapOf("ripple" to RIPPLE, "pill" to PILL, "ink" to INK, "shine" to SHINE, "melt" to MELT)
+    /*
+     * 0.18.0 (Phase 5): transitions ported from gl-transitions (github.com/gl-transitions/gl-transitions, MIT, "Copyright
+     * (c) 2017-present gl-transitions contributors"; each file's header names its author and says MIT too, kept below).
+     * There a shader mixes the old and the new picture; here only the old screen's picture is drawn, over the new screen
+     * that is already live, so each one is rewritten as what happens to the old picture: where gl-transitions shows the
+     * new one, this one is transparent. Where both pictures moved (Pixelize, CrossZoom), only the old one does.
+     */
+    private const val COMMON = """
+        uniform shader image;
+        uniform float2 size;
+        uniform float progress;
+        uniform float2 origin;
+        uniform float density;
+    """
+
+    /** BurnThrough.glsl. Author: liubailin2020@gmail.com. License: MIT. The old picture burns away in glowing patches. */
+    private const val BURN = NOISE + COMMON + """
+        half4 main(float2 p) {
+            float2 uv = p / size.y;
+            float n = fbm(uv * 4.0);
+            float e = progress * 1.05 - 0.05;
+            float l = smoothstep(e, e + 0.05, n);
+            float edge = (1.0 - l) * l * 5.0;
+            half4 c = image.eval(p) * half(l);
+            // The glowing edge, over both pictures.
+            return c + half4(1.0, 0.5, 0.0, 1.0) * half(clamp(edge, 0.0, 1.0) * 0.9);
+        }
+    """
+
+    /** GlitchMemories.glsl. Author: Gunnar Roth, based on work from natewave. License: MIT. Colour-shifted blocks, fading. */
+    private const val GLITCH = COMMON + """
+        half4 main(float2 p) {
+            float2 uv = p / size;
+            float2 block = floor(p / (16.0 * density));
+            float2 uvNoise = block / 64.0 + floor(float2(progress) * float2(1200.0, 3500.0)) / 64.0;
+            float2 dist = (fract(uvNoise) - 0.5) * 0.3 * (1.0 - progress) * smoothstep(0.0, 0.05, progress);
+            half4 r = image.eval((uv + dist * 0.2) * size);
+            half4 g = image.eval((uv + dist * 0.3) * size);
+            half4 b = image.eval((uv + dist * 0.5) * size);
+            return half4(r.r, g.g, b.b, g.a) * half(1.0 - progress);
+        }
+    """
+
+    /** CrossWarp.glsl. Author: Eke Péter. License: MIT. The old picture zooms in and away, sweeping from right to left. */
+    private const val CROSSWARP = COMMON + """
+        half4 main(float2 p) {
+            float2 uv = p / size;
+            float x = smoothstep(0.0, 1.0, progress * 2.0 + uv.x - 1.0);
+            float2 q = (uv - 0.5) * (1.0 - x) + 0.5;
+            return image.eval(q * size) * half(1.0 - x);
+        }
+    """
+
+    /** Pixelize.glsl. Author: gre. License: MIT. The old picture breaks into squares as it fades (only it pixelates here). */
+    private const val PIXELATE = COMMON + """
+        half4 main(float2 p) {
+            float2 uv = p / size;
+            float d = min(progress, 0.5);
+            float dist = ceil(d * 50.0) / 50.0;
+            float2 squares = float2(20.0, 20.0 * size.y / size.x);
+            float2 square = 2.0 * dist / squares;
+            float2 q = dist > 0.0 ? (floor(uv / square) + 0.5) * square : uv;
+            return image.eval(q * size) * half(1.0 - smoothstep(0.25, 1.0, progress));
+        }
+    """
+
+    /** CircleOpen.glsl. Author: gre. License: MIT. A soft circle opens from where you tapped (the middle) onto the new one. */
+    private const val IRIS = COMMON + """
+        half4 main(float2 p) {
+            float smoothness = 0.3;
+            float far = length(max(origin, size - origin)) / length(size);
+            float d = distance(p, origin) / length(size) / max(far, 0.001);
+            float m = smoothstep(-smoothness, 0.0, d - progress * (1.0 + smoothness));
+            return image.eval(p) * half(m);
+        }
+    """
+
+    /** WindowSlices.glsl. Author: gre. License: MIT. The new picture shows through slats that widen, left to right. */
+    private const val SLATS = COMMON + """
+        half4 main(float2 p) {
+            float2 uv = p / size;
+            float smoothness = 0.5;
+            float pr = smoothstep(-smoothness, 0.0, uv.x - progress * (1.0 + smoothness));
+            float s = step(pr, fract(10.0 * uv.x));
+            return image.eval(p) * half(1.0 - s);
+        }
+    """
+
+    /** DirectionalWipe.glsl. Author: gre. License: MIT. A soft diagonal wipe from the bottom left. */
+    private const val WIPE = COMMON + """
+        half4 main(float2 p) {
+            float2 uv = float2(p.x / size.x, 1.0 - p.y / size.y);
+            float2 v = normalize(float2(1.0, -1.0));
+            v /= abs(v.x) + abs(v.y);
+            float d = v.x * 0.5 + v.y * 0.5;
+            float smoothness = 0.5;
+            float m = (1.0 - step(progress, 0.0)) * (1.0 - smoothstep(-smoothness, 0.0, v.x * uv.x + v.y * uv.y - (d - 0.5 + progress * (1.0 + smoothness))));
+            return image.eval(p) * half(1.0 - m);
+        }
+    """
+
+    /** PerlinDissolve.glsl. Author: Rich Harris. License: MIT. The new picture appears through blobs of noise. */
+    private const val PERLIN = COMMON + """
+        float rnd(float2 co) {
+            float dt = dot(co, float2(12.9898, 78.233));
+            float sn = mod(dt, 3.14);
+            return fract(sin(sn) * 43758.5453);
+        }
+        float pnoise(float2 st) {
+            float2 i = floor(st);
+            float2 f = fract(st);
+            float a = rnd(i);
+            float b = rnd(i + float2(1.0, 0.0));
+            float c = rnd(i + float2(0.0, 1.0));
+            float d = rnd(i + float2(1.0, 1.0));
+            float2 u = f * f * (3.0 - 2.0 * f);
+            return mix(a, b, u.x) + (c - a) * u.y * (1.0 - u.x) + (d - b) * u.x * u.y;
+        }
+        half4 main(float2 p) {
+            float2 uv = p / size.x;
+            float n = pnoise(uv * 4.0);
+            float smoothness = 0.01;
+            float pr = mix(-smoothness, 1.0 + smoothness, progress);
+            float q = smoothstep(pr - smoothness, pr + smoothness, n);
+            return image.eval(p) * half(q);
+        }
+    """
+
+    /**
+     * CrossZoom.glsl. Author: rectalogic, ported by gre; based on evanw/glfx.js's zoomblur. License: MIT. The old picture
+     * streaks into a zoom blur as it dissolves (20 samples instead of 40: a phone's whole screen, at 90 Hz).
+     */
+    private const val ZOOMBLUR = COMMON + """
+        float rnd(float2 co) { return fract(sin(dot(co, float2(12.9898, 78.233))) * 43758.5453); }
+        float expoInOut(float t) {
+            if (t <= 0.0) return 0.0;
+            if (t >= 1.0) return 1.0;
+            t = t * 2.0;
+            if (t < 1.0) return 0.5 * pow(2.0, 10.0 * (t - 1.0));
+            return 0.5 * (-pow(2.0, -10.0 * (t - 1.0)) + 2.0);
+        }
+        half4 main(float2 p) {
+            float2 uv = p / size;
+            float2 center = float2(0.25 + 0.5 * progress, 0.5);
+            float dissolve = expoInOut(progress);
+            float strength = -0.4 * 0.5 * (cos(3.14159265 * progress / 0.5) - 1.0);
+            half4 color = half4(0.0);
+            float total = 0.0;
+            float2 toCenter = center - uv;
+            float offset = rnd(p);
+            for (int i = 0; i <= 20; i++) {
+                float percent = (float(i) + offset) / 20.0;
+                float weight = 4.0 * (percent - percent * percent);
+                color += image.eval((uv + toCenter * percent * strength) * size) * half(weight);
+                total += weight;
+            }
+            return color / half(total) * half(1.0 - dissolve);
+        }
+    """
+
+    /**
+     * The launcher's own: the old screen breaks into tiles that shrink, drop and fade, starting where you tapped. Each
+     * pixel looks for the tile it now shows among its own and the eight around it.
+     */
+    private const val SHATTER = COMMON + """
+        float h1(float2 p) { return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+        half4 main(float2 p) {
+            float cell = 72.0 * density;
+            float2 home = floor(p / cell);
+            float reach = length(size);
+            half4 outc = half4(0.0);
+            for (int j = -1; j <= 1; j++) {
+                for (int i = -1; i <= 1; i++) {
+                    float2 c = home + float2(float(i), float(j));
+                    float2 centre = (c + 0.5) * cell + (float2(h1(c), h1(c + 7.3)) - 0.5) * cell * 0.3;
+                    float start = 0.55 * distance(centre, origin) / reach + 0.12 * h1(c + 3.1);
+                    float t = clamp((progress - start) / 0.4, 0.0, 1.0);
+                    if (t <= 0.0) {
+                        if (i == 0 && j == 0) outc = image.eval(p);
+                        continue;
+                    }
+                    float s = 1.0 - 0.55 * t;
+                    float2 fall = float2((h1(c + 1.7) - 0.5) * 40.0, 220.0 * t) * density * t;
+                    float2 q = centre + (p - centre - fall) / s;
+                    if (floor(q / cell) == c) {
+                        half4 k = image.eval(q) * half(1.0 - t);
+                        outc = k + outc * (1.0 - k.a);
+                    }
+                }
+            }
+            return outc;
+        }
+    """
+
+    private val sources = mapOf(
+        "ripple" to RIPPLE, "pill" to PILL, "ink" to INK, "shine" to SHINE, "melt" to MELT,
+        "burn" to BURN, "glitch" to GLITCH, "crosswarp" to CROSSWARP, "pixelate" to PIXELATE, "iris" to IRIS,
+        "slats" to SLATS, "wipe" to WIPE, "perlin" to PERLIN, "zoomblur" to ZOOMBLUR, "shatter" to SHATTER,
+    )
     private val compiled = HashMap<String, RuntimeShader?>()
 
     /** The shader of [style], compiled once; null when it does not compile here (that style then falls back to liquid). */
@@ -248,6 +461,20 @@ internal object WallpaperTransitions {
                     setFloatUniform("size", size.width, size.height)
                     setFloatUniform("progress", pc)
                 }
+            }
+            in ported -> shaderStyle {
+                run {
+                    setFloatUniform("size", size.width, size.height)
+                    setFloatUniform("progress", pc)
+                    val o = origin ?: Offset(size.width / 2f, size.height / 2f)
+                    setFloatUniform("origin", o.x, o.y)
+                    setFloatUniform("density", density)
+                }
+            }
+            // Drawn by SandTransition; the picture itself only goes once the grains are gone.
+            "sand" -> {
+                alpha = 0f
+                true
             }
             "slide" -> {
                 translationX = -pc * size.width
