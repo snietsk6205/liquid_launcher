@@ -999,7 +999,7 @@ All of Phases 2–5. He adds the four signing secrets.
 | THIRD_PARTY.md: WM Keyboard animations, gl-transitions per author | Done |
 | Unit tests, release build | Pass; APK 8,091,125 bytes (0.17.0: about 7.96 MB) |
 | Emulator test | Run 169: 15 of 15 shaders compile (7.0); the drawer part failed 11d (it asked for the strip and got Slices) and with it 11f (the wallpaper stayed a video). 11d now asks for \"strip\"; sand's shader joined the compile check |
-| Release | Run 169 not published: the two password secrets had been saved empty, so the APK kept the public key and the release job refused it. Med set them again (2026-12-17); the release is built from the next `[release]` commit |
+| Release | Run 169 not published: the two password secrets had been saved empty, so the APK kept the public key and the release job refused it. Med set them again (2026-12-17); run 170 then failed at rotation: the store password did not open `liquid-release.jks`. Set a third time, checked with keytool first (alias `liquid`, SHA-256 FA:5C:CE:34:B2:14:8C:54:2B:89:61:59:9C:EA:E9:DC:E1:E4:85:35:18:68:F5:79:7A:CF:37:AA:08:4A:38:84) |
 | Phone test | Med |
 
 Not verified here: how anything looks or moves (no KVM, no phone). CI's emulator run is the first device check.
