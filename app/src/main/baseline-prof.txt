@@ -1,0 +1,7 @@
+# 0.18.0 (Phase 3): a hand-written baseline profile for the launcher's own code. The libraries (Compose, Material3,
+# activity) bring their own; profileinstaller (already pulled in by them) compiles all of it ahead of time after a
+# sideloaded install, so the first opens of the drawer, search and the wallpaper screens no longer run interpreted.
+# Hand-written, not generated: generating one needs a Macrobenchmark run on a device. The wildcards take every
+# class and method of the launcher (about 2 MB of dex), which is what is on screen at once on a launcher anyway.
+HSPLdev/liquid/launcher/**;->**(**)**
+Ldev/liquid/launcher/**;

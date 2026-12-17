@@ -62,6 +62,19 @@ object Motion {
      */
     fun exit(): FiniteAnimationSpec<Float> = tween(MotionScale.ms(110))
 
+    /**
+     * 0.18.0: the redesign's named springs (Default 0.8/380, Bouncy 0.62/400, Gentle 0.9/200, Wobble 0.45/380), for new
+     * motion that wants a fixed character whatever the Feel setting says (the Slices picker's spin, the apply sheet).
+     * The specs above keep their tuned numbers: Med likes how the sheets and menus move now, so they stay on Feel.
+     * All follow the animation speed setting through [MotionScale].
+     */
+    object Tokens {
+        fun default(): SpringSpec<Float> = spring(dampingRatio = 0.8f, stiffness = MotionScale.stiffness(380f))
+        fun bouncy(): SpringSpec<Float> = spring(dampingRatio = 0.62f, stiffness = MotionScale.stiffness(400f))
+        fun gentle(): SpringSpec<Float> = spring(dampingRatio = 0.9f, stiffness = MotionScale.stiffness(200f))
+        fun wobble(): SpringSpec<Float> = spring(dampingRatio = 0.45f, stiffness = MotionScale.stiffness(380f))
+    }
+
     /** 0.13.0 (D176): an overlay leaving as a picture of itself: no bounce, about a quarter of a second. */
     fun leave(): SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = MotionScale.stiffness(420f), visibilityThreshold = 0.005f)
 }

@@ -85,6 +85,25 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+        <!--
+            0.18.0: "Med HQ" in the app lists: opens Claude's Artifacts through the hidden widget (see HqActivity).
+            No window, no history, its own task so it never pulls the home screen's task along.
+        -->
+        <activity
+            android:name=".HqActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_med_hq"
+            android:label="@string/med_hq"
+            android:noHistory="true"
+            android:taskAffinity="dev.liquid.launcher.hq"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- "Liquid" in the text selection menu; Settings → Search → More can take it away. -->
         <activity-alias
             android:name=".LiquidSelectionEntry"

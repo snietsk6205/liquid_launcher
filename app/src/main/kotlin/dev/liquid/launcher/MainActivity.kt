@@ -502,6 +502,9 @@ class MainActivity : ComponentActivity() {
         /** Extra naming what to open on the home screen: "wallpaper" or "layouts". */
         const val EXTRA_OPEN = "dev.liquid.launcher.OPEN"
 
+        /** 0.18.0: [EXTRA_OPEN] from the Med HQ icon (HqActivity). */
+        const val OPEN_MED_HQ = "medhq"
+
         /** 0.16.0: [EXTRA_OPEN] for pictures shared to the launcher (in the intent's ClipData). */
         const val OPEN_SHARED_PICTURES = "sharedPictures"
     }

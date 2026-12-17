@@ -174,7 +174,7 @@ internal fun SlicesPicker(glass: GlassConfig, lightBackground: Boolean, backdrop
     val entrance = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         DebugLog.event("Wallpaper", "Slices picker: ${all.size} pictures (${folderPicks.size} from folders)")
-        entrance.animateTo(1f, Motion.enter())
+        entrance.animateTo(1f, Motion.Tokens.default())
     }
     var sheetFor by remember { mutableStateOf<SlicePick?>(null) }
     val wobble = data.settings.get(LauncherSettings.PressWobble) > 0

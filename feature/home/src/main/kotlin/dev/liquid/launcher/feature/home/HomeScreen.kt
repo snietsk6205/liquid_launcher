@@ -488,6 +488,11 @@ private fun HomeScreenBody(
                     controller.wallpaperSlices = true
                 }
                 "layouts" -> controller.run(LauncherAction.Layouts)
+                // 0.18.0: the Med HQ icon in an app list.
+                "medhq" -> {
+                    controller.closeAll()
+                    controller.run(LauncherAction.MedHq)
+                }
                 "today" -> controller.run(LauncherAction.Today)
                 "study" -> {
                     controller.setupStudy()

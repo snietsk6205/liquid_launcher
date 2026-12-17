@@ -2232,6 +2232,12 @@ class HomeController(
     }
 
     fun launch(app: AppEntry, bounds: android.graphics.Rect? = null, options: android.os.Bundle? = null, fromDrawer: Boolean = false, bypass: Boolean = false) {
+        // 0.18.0: the launcher's own Med HQ icon, tapped in the drawer: press the hidden widget directly (no hop through
+        // HqActivity and back to this screen).
+        if (app.component.packageName == context.packageName && app.component.className.endsWith(".HqActivity")) {
+            DebugLog.event(dev.liquid.launcher.core.data.MedHq.TAG, "icon tapped in the drawer")
+            return openMedHq()
+        }
         if (!bypass) {
             speedBumpFor(app)?.let { block ->
                 Haptics.confirm(view)
