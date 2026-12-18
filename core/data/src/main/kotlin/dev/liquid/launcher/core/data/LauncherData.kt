@@ -249,6 +249,16 @@ class LauncherData private constructor(private val context: Context) {
             themed = themed,
             packEpoch = if (themed != null) tick else 0,
             shape = settings.get(LauncherSettings.ThemeIconShape),
+            finish = IconFinish(
+                thickness = settings.get(LauncherSettings.IconThickness),
+                tint = dev.liquid.launcher.core.settings.ColorSetting.parse(settings.get(LauncherSettings.IconTint)),
+                edge = settings.get(LauncherSettings.IconEdge),
+                packShape = settings.get(LauncherSettings.IconPackShape),
+                shape = settings.get(LauncherSettings.ThemeIconShape),
+                cornerPercent = settings.get(LauncherSettings.IconCorner),
+                plate = settings.get(LauncherSettings.IconPlate),
+                plateColour = dev.liquid.launcher.core.settings.ColorSetting.parse(settings.get(LauncherSettings.IconPlateColour)),
+            ),
         )
     }
 

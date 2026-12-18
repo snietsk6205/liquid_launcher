@@ -216,6 +216,7 @@ private fun ItemView(item: HomeItem, pageIndex: Int, env: PageEnv, controller: H
                 iconFraction = env.grid.iconFraction,
                 label = if (env.grid.labels) app.label else null,
                 labelSizeSp = env.grid.labelSizeSp,
+                labelLines = env.grid.labelLines,
                 color = env.contentColor,
                 shadow = env.shadow,
                 modifier = base.iconGestures({ holder.value }, appHandler(item, app, holder, controller), env.interactive, landKey = app.key),
@@ -250,6 +251,7 @@ fun AppIconView(
     color: Color,
     shadow: Shadow?,
     modifier: Modifier = Modifier,
+    labelLines: Int = 1,
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -259,8 +261,8 @@ fun AppIconView(
             Text(
                 text = label,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
-                style = TextStyle(fontFamily = HomeTheme.font, color = color, fontSize = labelSizeSp.sp, textAlign = TextAlign.Center, shadow = shadow),
-                maxLines = 1,
+                style = TextStyle(fontFamily = HomeTheme.font, color = color, fontSize = labelSizeSp.sp, textAlign = TextAlign.Center, shadow = shadow, lineHeight = (labelSizeSp + 2).sp),
+                maxLines = labelLines,
                 overflow = TextOverflow.Ellipsis,
             )
         }

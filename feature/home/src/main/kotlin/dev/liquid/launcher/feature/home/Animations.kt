@@ -40,6 +40,9 @@ internal data class AnimationsConfig(
     val folder: PanelMotion = PanelMotion.GROW,
     val folderApps: ArrivalMotion = ArrivalMotion.OFF,
     val folderSpeed: Float = 1f,
+    /** 0.19.0 (D234): the drawer's and the tabs' timing. */
+    val drawerTiming: ArrivalTiming = ArrivalTiming(),
+    val tabTiming: ArrivalTiming = ArrivalTiming(),
 ) {
     /** Everything off, for a phone set to remove animations. The menu and folder keep their usual motion (it follows the speed). */
     fun stilled(): AnimationsConfig = AnimationsConfig()
@@ -56,7 +59,41 @@ internal fun SettingsStore.animationsConfig() = AnimationsConfig(
     folder = PanelMotion.of(get(S.AnimFolder)),
     folderApps = ArrivalMotion.of(get(S.AnimFolderApps)),
     folderSpeed = get(S.AnimFolderSpeed) / 100f,
+    drawerTiming = drawerTiming(),
+    tabTiming = ArrivalTiming(stagger = get(S.AnimTabStagger) / 100f, curve = get(S.AnimTabCurve)),
 )
+
+internal fun SettingsStore.drawerTiming() = ArrivalTiming(
+    share = get(S.AnimDrawerShare) / 100f,
+    finishMs = get(S.AnimDrawerFinish).toFloat(),
+    stagger = get(S.AnimDrawerStagger) / 100f,
+    curve = get(S.AnimDrawerCurve),
+)
+
+/**
+ * 0.19.0 (D234): how an arrival spends its time. The drawer's apps follow the finger for [share] of their motion, and
+ * once the drawer is open finish the rest over [finishMs]; [stagger] scales how much later each starts than the one
+ * before; [curve] bends the time ("even": as the motion has it).
+ */
+internal data class ArrivalTiming(
+    val share: Float = 0.6f,
+    val finishMs: Float = 350f,
+    val stagger: Float = 1f,
+    val curve: String = "even",
+) {
+    /** [ms] of [totalMs], bent by the curve. */
+    fun warp(ms: Float, totalMs: Float): Float {
+        if (curve == "even" || totalMs <= 0f || ms >= totalMs || ms <= 0f) return ms
+        val t = ms / totalMs
+        val e = when (curve) {
+            "soft" -> androidx.compose.animation.core.LinearOutSlowInEasing.transform(t)
+            "smooth" -> androidx.compose.animation.core.FastOutSlowInEasing.transform(t)
+            "late" -> androidx.compose.animation.core.FastOutLinearInEasing.transform(t)
+            else -> t
+        }
+        return e * totalMs
+    }
+}
 
 /** The picked animations, as the home screen sees them (set by HomeScreen, read while composing). */
 internal object Animations {
@@ -133,20 +170,27 @@ internal class GridArrival(
     val change: ArrivalMotion = ArrivalMotion.OFF,
     val changeMs: () -> Float = { Float.MAX_VALUE },
     val from: Offset = Offset(0.5f, 0.5f),
+    /** 0.19.0 (D234): the stagger and curve of each. */
+    val openingTiming: ArrivalTiming = ArrivalTiming(),
+    val changeTiming: ArrivalTiming = ArrivalTiming(),
 ) {
     fun apply(scope: GraphicsLayerScope, cell: Rect) {
         val pose = board.pose
         if (opening != ArrivalMotion.OFF) {
-            val om = openingMs()
-            if (om < arrivalMs(opening, opening = true)) {
+            val total = arrivalMs(opening, opening = true).toFloat()
+            val om = openingTiming.warp(openingMs(), total)
+            if (om < total) {
+                pose.stagger = openingTiming.stagger
                 pose.set(opening, om, true, cell, board.size, scope.density, from)
                 with(scope) { wear(pose) }
                 return
             }
         }
         if (change == ArrivalMotion.OFF) return
-        val cm = changeMs()
-        if (cm >= arrivalMs(change, opening = false)) return
+        val changeTotal = arrivalMs(change, opening = false).toFloat()
+        val cm = changeTiming.warp(changeMs(), changeTotal)
+        if (cm >= changeTotal) return
+        pose.stagger = changeTiming.stagger
         pose.set(change, cm, false, cell, board.size, scope.density)
         with(scope) { wear(pose) }
     }
@@ -175,9 +219,17 @@ internal fun Modifier.arrivalCell(arrival: GridArrival?): Modifier {
 /**
  * How far into the drawer apps' opening motion the drawer at [progress] is: the drawer's travel is the motion's
  * time, so the apps follow the finger and are all in place a little before the drawer is (at 94 %).
+ *
+ * 0.19.0 (D234): Med found that too quick. Now the travel covers [ArrivalTiming.share] of the motion (60 % by
+ * default), and once the drawer is open the rest plays over [ArrivalTiming.finishMs]: [sinceOpenMs] is how long it
+ * has been open (null: not open). A share of 100 % is the old behaviour.
  */
-internal fun drawerArrivalMs(style: ArrivalMotion, progress: Float): Float =
-    ((progress - 0.04f) / 0.9f).coerceIn(0f, 1f) * arrivalMs(style, opening = true)
+internal fun drawerArrivalMs(style: ArrivalMotion, progress: Float, timing: ArrivalTiming = ArrivalTiming(share = 1f), sinceOpenMs: Float? = null): Float {
+    val total = arrivalMs(style, opening = true).toFloat()
+    if (timing.share >= 1f || timing.finishMs <= 0f) return ((progress - 0.04f) / 0.9f).coerceIn(0f, 1f) * total
+    if (sinceOpenMs == null) return ((progress - 0.04f) / 0.94f).coerceIn(0f, 1f) * timing.share * total
+    return (timing.share + (1f - timing.share) * (sinceOpenMs / timing.finishMs).coerceIn(0f, 1f)) * total
+}
 
 /** How far into a result's motion it is, [slot] places along, on [clock]. 1 or more: in place. */
 internal fun resultProgress(clock: MotionClock, style: WordMotion, slot: Int): Float {

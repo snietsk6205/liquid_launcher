@@ -163,8 +163,11 @@ internal object RestartTimer {
         restart(app, "%s, after %.1f h; %s".format(RestartPlan.describe(mode, nightAt(app)), hours, why))
     }
 
-    /** Saves everything, plans the wake-up and ends the process. [reason] goes to the log, before and after. */
-    fun restart(app: LauncherApp, reason: String) {
+    /**
+     * Saves everything, plans the wake-up and ends the process. [reason] goes to the log, before and after. [byHand]
+     * (Restart now): the screen is on, as you are looking at it; only something open or moving calls it off.
+     */
+    fun restart(app: LauncherApp, reason: String, byHand: Boolean = false) {
         if (restarting) return
         restarting = true
         DebugLog.event("Restart", "restart: $reason; saving the data, the settings and the log first")
@@ -175,7 +178,7 @@ internal object RestartTimer {
                 val until = SystemClock.elapsedRealtime() + 2000
                 while (app.settings.writesPending && SystemClock.elapsedRealtime() < until) delay(50)
                 // A last look: something may have opened meanwhile.
-                val busy = if (app.getSystemService(PowerManager::class.java).isInteractive) "the screen came on" else RestartGate.busy?.invoke()
+                val busy = if (!byHand && app.getSystemService(PowerManager::class.java).isInteractive) "the screen came on" else RestartGate.busy?.invoke()
                 if (busy != null) {
                     DebugLog.event("Restart", "restart: called off ($busy)")
                     restarting = false

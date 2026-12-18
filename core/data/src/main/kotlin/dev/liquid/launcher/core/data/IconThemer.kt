@@ -20,6 +20,8 @@ data class IconConfig(
     val packEpoch: Int = 0,
     /** Icon shape for themed icons ([IconShapes] id). */
     val shape: String = "system",
+    /** 0.19.0 (D236): how icon-pack icons are finished (thickness, tint, edge, shape, plate). */
+    val finish: IconFinish = IconFinish(),
 )
 
 /**
@@ -50,7 +52,7 @@ internal class IconThemer(private val context: Context) {
             arts.keys.removeAll { it.startsWith("pack|") }
         }
         val sameIcons = last != null && config.homePack == last.homePack && config.drawerPack == last.drawerPack &&
-            config.mask == last.mask && config.shape == last.shape
+            config.mask == last.mask && config.shape == last.shape && config.finish == last.finish
         if (!sameIcons) {
             cache.clear()
             arts.clear()
@@ -98,7 +100,7 @@ internal class IconThemer(private val context: Context) {
         val pack = if (packPkg.isBlank()) null else pack(packPkg)
         if (pack != null) {
             val key = "pack|$packPkg|${app.key}"
-            val own = cached(key) { pack.iconFor(app.component, sizePx)?.let { badge(it, app) } }
+            val own = cached(key) { pack.iconFor(app.component, sizePx)?.let { badge(finished(it), app) } }
             if (own != null) return own to if (theme != null && theme.packs) arts.getOrPut(key) { IconArt.of(own) } else null
         }
         val fit = pack != null && mask && pack.canMask
@@ -132,7 +134,14 @@ internal class IconThemer(private val context: Context) {
         val pkg = override.substringBefore('|')
         val name = override.substringAfter('|', "")
         if (name.isEmpty()) return null
-        return pack(pkg)?.bitmap(name, sizePx)?.let { badge(it, app) }
+        return pack(pkg)?.bitmap(name, sizePx)?.let { badge(finished(it), app) }
+    }
+
+    /** 0.19.0 (D236): a pack's icon finished as Settings › Icons › Finish says (itself when nothing is set). */
+    private fun finished(bitmap: Bitmap): Bitmap = try {
+        lastConfig?.finish?.apply(bitmap, context.resources.displayMetrics.density) ?: bitmap
+    } catch (e: Throwable) {
+        bitmap
     }
 
     /** Work profile apps keep their briefcase badge on pack icons. */

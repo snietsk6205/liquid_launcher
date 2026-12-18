@@ -6,6 +6,14 @@ package dev.liquid.launcher.core.settings
  */
 object LauncherSettings {
 
+    /** 0.19.0 (D234): how an arrival's time is spent (the drawer's and the tabs' apps). */
+    val ARRIVAL_CURVES = listOf(
+        "even" to "Even: as the motion has it",
+        "soft" to "Soft: quick, then settles slowly",
+        "smooth" to "Smooth: eases in and out",
+        "late" to "Late: starts slowly, ends quickly",
+    )
+
     /** Font choices: system families every Android phone has, and an imported file. */
     val FONT_OPTIONS = listOf(
         "default" to "System default",
@@ -826,6 +834,105 @@ object LauncherSettings {
         key = "anim.tabSpeed", default = 100, min = 50, max = 200, step = 10, unit = "%",
         title = "Tab change: speed",
         section = "animations", keywords = "animation speed drawer tab change",
+    )
+    // ---- 0.19.0 (D236): icon-pack icons, finished (Settings › Look › Icons › Finish) ----
+    val IconThickness = IntSetting(
+        key = "icons.thickness", default = 0, min = 0, max = 10,
+        title = "Line thickness", summary = "Thickens the lines of thin line icons (Arcticons and the like), without making the icon bigger. 0: as the pack draws them",
+        section = "icons", keywords = "icon pack line thickness stroke bold thin arcticons weight",
+    )
+    val IconTint = ColorSetting(
+        key = "icons.tint", autoLabel = "The pack's own colours",
+        title = "Icon colour", summary = "One colour for every icon of the pack (icons in the wallpaper's colours take theirs instead)",
+        section = "icons", keywords = "icon pack colour color tint",
+    )
+    val IconEdge = ChoiceSetting(
+        key = "icons.edge", default = "none",
+        options = listOf("none" to "None", "shadow" to "A soft shadow under each icon", "outline" to "A thin dark outline round each icon"),
+        title = "Shadow or outline", summary = "Keeps light line icons readable on a bright wallpaper",
+        section = "icons", keywords = "icon pack shadow outline edge contrast",
+    )
+    val IconPackShape = BoolSetting(
+        key = "icons.packShape", default = false,
+        title = "Cut icon-pack icons to the icon shape",
+        summary = "The shape of Settings › Theme › Icon shape (or a rounded square with the corners below)",
+        section = "icons", keywords = "icon pack shape corner mask clip",
+    )
+    val IconCorner = IntSetting(
+        key = "icons.corner", default = 24, min = 0, max = 50, step = 2, unit = "%",
+        title = "Corner radius", summary = "For the rounded square, when the icon shape is the phone's own",
+        section = "icons", keywords = "icon pack corner radius rounded",
+    )
+    val IconPlate = ChoiceSetting(
+        key = "icons.plate", default = "none",
+        options = listOf("none" to "None", "shape" to "A plate in the icon shape", "glass" to "A glass pane"),
+        title = "Plate behind icon-pack icons",
+        section = "icons", keywords = "icon pack plate background glass shape behind",
+    )
+    val IconPlateColour = ColorSetting(
+        key = "icons.plateColour", autoLabel = "Dark grey",
+        title = "Plate colour",
+        section = "icons", keywords = "icon pack plate colour color background",
+    )
+
+    // ---- 0.19.0 (D235): the drawer's grid, every number a setting ----
+    val DrawerLabelSize = IntSetting(
+        key = "drawer.labelSize", default = 11, min = 8, max = 16, unit = "sp",
+        title = "Label size",
+        section = "drawer", keywords = "drawer app label name text size font",
+    )
+    val DrawerLabelLines = IntSetting(
+        key = "drawer.labelLines", default = 1, min = 1, max = 2,
+        title = "Label lines", summary = "2: a long name wraps instead of being cut",
+        section = "drawer", keywords = "drawer app label name lines wrap two",
+    )
+    val DrawerRowGap = IntSetting(
+        key = "drawer.rowGap", default = 10, min = 0, max = 40, unit = "dp",
+        title = "Space between rows",
+        section = "drawer", keywords = "drawer grid spacing rows gap vertical",
+    )
+    val HomeLabelLines = IntSetting(
+        key = "home.labelLines", default = 1, min = 1, max = 2,
+        title = "Label lines", summary = "2: a long name wraps instead of being cut",
+        section = "home", keywords = "home app label name lines wrap two",
+    )
+
+    // ---- 0.19.0 (D234): the drawer's and the tabs' timing, every number a setting ----
+    val AnimDrawerShare = IntSetting(
+        key = "anim.drawerShare", default = 60, min = 0, max = 100, step = 5, unit = "%",
+        title = "Drawer: how far the apps come in while you swipe",
+        summary = "The rest plays once the drawer is open (100 %: all of it under your finger, as before 0.19.0)",
+        section = "animations", keywords = "animation drawer apps swipe follow finger share",
+    )
+    val AnimDrawerFinish = IntSetting(
+        key = "anim.drawerFinish", default = 350, min = 0, max = 1000, step = 25, unit = "ms",
+        title = "Drawer: how long the apps take to finish",
+        summary = "Once the drawer is open",
+        section = "animations", keywords = "animation drawer apps finish length duration slow",
+    )
+    val AnimDrawerStagger = IntSetting(
+        key = "anim.drawerStagger", default = 100, min = 0, max = 100, step = 5, unit = "%",
+        title = "Drawer: one after another",
+        summary = "0: all the apps together; 100 %: each a little after the one before, as the motion has it",
+        section = "animations", keywords = "animation drawer apps stagger delay cascade one after another",
+    )
+    val AnimDrawerCurve = ChoiceSetting(
+        key = "anim.drawerCurve", default = "even",
+        options = ARRIVAL_CURVES,
+        title = "Drawer: curve",
+        section = "animations", keywords = "animation drawer apps curve easing",
+    )
+    val AnimTabStagger = IntSetting(
+        key = "anim.tabStagger", default = 100, min = 0, max = 100, step = 5, unit = "%",
+        title = "Tab change: one after another",
+        summary = "0: all the apps together; 100 %: each a little after the one before",
+        section = "animations", keywords = "animation tab change stagger delay cascade",
+    )
+    val AnimTabCurve = ChoiceSetting(
+        key = "anim.tabCurve", default = "even",
+        options = ARRIVAL_CURVES,
+        title = "Tab change: curve",
+        section = "animations", keywords = "animation tab change curve easing",
     )
     val AnimResults = ChoiceSetting(
         key = "anim.results", default = "off",
@@ -3440,6 +3547,9 @@ object LauncherSettings {
         GesturePinchIn, GesturePinchOut, GestureTwoUp, GestureTwoDown, GestureEdgeLeftUp, GestureEdgeLeftDown, GestureEdgeRightUp, GestureEdgeRightDown, GestureEdgeWidth,
         HapticsEnabled, HapticsStrength, HapticDrawer, HapticPickUp, LaunchAnimation, MotionStyle, MotionSpeed, UpdatesDaily,
         AnimDrawerApps, AnimTabApps, AnimTabSpeed, AnimResults, AnimResultsSpeed, AnimMenu, AnimMenuSpeed, AnimFolder, AnimFolderApps, AnimFolderSpeed,
+        IconThickness, IconTint, IconEdge, IconPackShape, IconCorner, IconPlate, IconPlateColour,
+        DrawerLabelSize, DrawerLabelLines, DrawerRowGap, HomeLabelLines,
+        AnimDrawerShare, AnimDrawerFinish, AnimDrawerStagger, AnimDrawerCurve, AnimTabStagger, AnimTabCurve,
         WidgetBackground, WidgetRestyle,
         PillEnabled, PillSlots, PillPosition, PillOffset, PillWidth, PillHeight, PillCorner, PillIconSize,
         SearchCards,

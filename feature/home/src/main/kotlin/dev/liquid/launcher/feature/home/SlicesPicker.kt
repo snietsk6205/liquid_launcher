@@ -389,10 +389,10 @@ internal fun SlicesPicker(glass: GlassConfig, lightBackground: Boolean, backdrop
                         }
                     }
                 }
-                GlassButton(null, color, icon = LauncherIcons.Shuffle, contentDescription = "Shuffle: jump to a picture at random") {
+                GlassButton(null, color, icon = LauncherIcons.Shuffle, contentDescription = "Shuffle") {
                     if (n > 0) camera.target = camera.x + (2..minOf(n - 1, 40).coerceAtLeast(2)).random()
                 }
-                GlassButton(null, color, icon = LauncherIcons.Image, contentDescription = "The wallpaper library and more") {
+                GlassButton(null, color, icon = LauncherIcons.Image, contentDescription = "Library and more") {
                     controller.wallpaperSlices = false
                     controller.wallpaperStudio = true
                 }

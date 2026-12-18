@@ -332,7 +332,7 @@ class MainActivity : ComponentActivity() {
     private fun restartAsked(request: String): Boolean {
         if (request != "restartNow") return false
         moveTaskToBack(true)
-        RestartTimer.restart(application as LauncherApp, "asked by hand (Settings › System › Restart timer › Restart now)")
+        RestartTimer.restart(application as LauncherApp, "asked by hand (Settings › System › Restart timer › Restart now)", byHand = true)
         return true
     }
 

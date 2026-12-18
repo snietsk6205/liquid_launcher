@@ -45,7 +45,7 @@ import dev.liquid.launcher.core.settings.SettingsStore
 private class AnimationGroup(val kind: String, val setting: ChoiceSetting, val speed: IntSetting?, val note: String)
 
 private val groups = listOf(
-    AnimationGroup("drawer", S.AnimDrawerApps, null, "Follows your finger, so it has no speed of its own"),
+    AnimationGroup("drawer", S.AnimDrawerApps, null, "Follows your finger, then finishes once the drawer is open (Behaviour: how far, how long, one after another, the curve)"),
     AnimationGroup("tab", S.AnimTabApps, S.AnimTabSpeed, ""),
     AnimationGroup("results", S.AnimResults, S.AnimResultsSpeed, ""),
     AnimationGroup("menu", S.AnimMenu, S.AnimMenuSpeed, ""),

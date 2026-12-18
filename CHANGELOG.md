@@ -6,6 +6,46 @@ Updates screen shows it before you install, and the launcher shows it once after
 
 Versions marked *not published on its own* were built but came to the phone inside the next release.
 
+## 0.19.0 — 2026-12-18
+
+### Added
+- **Restart timer** (Settings › System › Restart timer): off (the default), every 6, 12 or 24 hours, or every night at
+  a time you choose. The launcher only restarts with the screen off and another app in front, never during a
+  transition or while something is open, and saves everything first. The debug log keeps its lines across the
+  restart and notes each one ("restart: …"), with how long the redirect's accessibility service took to come back.
+  "Restart now" on the same page tries it at once.
+- **Slices picker settings** (Settings › Wallpaper › Slices picker, with the real picker as its live preview, and the
+  round gear button in the picker itself): slice height, the width of the middle and of the other slices, slant,
+  spacing, position across and up and down, curve, wobble, the blur and dim behind, the colour dots, and what a tap
+  does: where the picture goes (Home, Lock, Both, or as the wallpaper settings say), the transition (one fixed, my
+  list in order, my list shuffled, or any at random; "My transitions" picks the list) and its length.
+- **Drawer and tab timing** (Settings › Motion › Animations › Behaviour): how far the drawer's apps come in while you
+  swipe (60 %), how long they take to finish once the drawer is open (350 ms), how much one comes after another, and
+  the curve; the same stagger and curve for tab changes. The preview tiles play with these settings.
+- **Drawer grid**: label size, label lines (1 or 2) and the space between rows. Home screen: label lines.
+- **Icon finish** (Settings › Look › Icons) for icon-pack icons: line thickness (thicker lines without a bigger icon,
+  for Arcticons and other thin line packs), one colour for the whole pack, a soft shadow or a thin outline, the
+  launcher's icon shape (or a rounded square with its corner radius) and a plate behind them (in the shape, or a
+  glass pane). Icons you picked for one app keep working.
+- A **frame bench** (Settings › Diagnostics › Frame bench) that plays the drawer, search, the home menu, the Slices
+  picker and a wallpaper switch with your theme and logs the frames of each, for comparing builds.
+
+### Changed
+- **Slices picker**: a tap on the picture in the middle closes the picker and puts the picture on at once with its
+  transition (no sheet in between). A long press opens it in the wallpaper screen's Place step (move, zoom), then
+  applies it. The colour filter moved to the bottom as round dots only, next to round glass buttons for shuffle, the
+  library and the gear. Nothing is blurred behind the slices by default.
+- The drawer's apps now finish their arrival after the drawer is open instead of being done at 94 % of the swipe
+  (Med: too quick). Set "how far while you swipe" to 100 % for the old feel.
+
+### Fixed
+- Smoother screens with a heavy theme (Letterpress paper, frost blur): the picker no longer blurs the whole screen
+  live on every frame; a new wallpaper's colours are worked out off the main thread (the long frame while "getting
+  the new picture ready"); icons, the wallpaper, its blurred copies and the slices' pictures are handed to the GPU
+  before the frame that first shows them; the paper material's texture is made once instead of on every draw.
+- The frame log now names the Slices picker, the wallpaper strip, a wallpaper transition and a drawer or search that
+  is still moving, instead of counting them all as "home".
+
 ## 0.18.0 — 2026-12-17
 
 ### Added

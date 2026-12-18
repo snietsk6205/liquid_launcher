@@ -81,7 +81,7 @@ object SettingsMap {
         SettingsSurface(
             "home", "Home screen", "Columns, rows, icons, labels, margins, widgets", SettingsEntry.HOME, listOf("home"),
             mapOf(
-                L to listOf("home.columns", "home.rows", "home.iconSize", "home.labels", "home.labelSize", "home.marginSide", "home.marginTop", "home.marginBottom"),
+                L to listOf("home.columns", "home.rows", "home.iconSize", "home.labels", "home.labelSize", "home.labelLines", "home.marginSide", "home.marginTop", "home.marginBottom"),
                 K to listOf("widgets.background", "widgets.restyle"),
                 B to listOf("home.pageTransition"),
             ),
@@ -119,7 +119,7 @@ object SettingsMap {
         SettingsSurface(
             "drawer", "App drawer", "Grid, sorting, the work profile, opening, blur and scrolling", SettingsEntry.DRAWER, listOf("drawer", "drawerMotion"),
             mapOf(
-                L to listOf("drawer.columns", "drawer.iconSize", "drawer.labels", "drawer.fromBottom", "drawer.sideMargin", "drawer.sort", "drawer.work"),
+                L to listOf("drawer.columns", "drawer.iconSize", "drawer.labels", "drawer.labelSize", "drawer.labelLines", "drawer.rowGap", "drawer.fromBottom", "drawer.sideMargin", "drawer.sort", "drawer.work"),
                 K to listOf("drawer.dim", "drawer.homeBlur", "drawer.blurLive", "drawer.homeScale", "drawer.scrollbar", "drawer.scrollBubble"),
                 B to listOf(
                     "drawer.autoKeyboard", "drawer.closeOnLaunch", "drawer.transition", "drawer.travel", "drawer.pillMorph", "drawer.speed",
@@ -221,7 +221,14 @@ object SettingsMap {
         ),
         SettingsSurface(
             "icons", "Icons", "Icon packs, and icons in the wallpaper's colours", SettingsEntry.LOOK, listOf("icons"),
-            mapOf(K to listOf("icons.themed", "icons.themedStyle", "icons.themedColors"), M to listOf("icons.mask", "icons.themedWhere", "icons.themedUncovered", "icons.themedPacks")),
+            mapOf(
+                K to listOf(
+                    "icons.themed", "icons.themedStyle", "icons.themedColors",
+                    // 0.19.0 (D236): the finish of icon-pack icons.
+                    "icons.thickness", "icons.tint", "icons.edge", "icons.packShape", "icons.corner", "icons.plate", "icons.plateColour",
+                ),
+                M to listOf("icons.mask", "icons.themedWhere", "icons.themedUncovered", "icons.themedPacks"),
+            ),
             rest = K,
         ),
         SettingsSurface(
@@ -307,7 +314,12 @@ object SettingsMap {
             "animations", "Animations", "How the apps, search results, menus and folders come in, each with its own motion and speed",
             SettingsEntry.MOTION, listOf("animations"),
             // Look: each choice as a tile that plays it, and the speeds; More: the same choices as a list.
-            mapOf(K to listOf("anim.tabSpeed", "anim.resultsSpeed", "anim.menuSpeed", "anim.folderSpeed"), M to listOf("anim.*")),
+            // 0.19.0 (D234): the drawer's and the tabs' timing under Behaviour.
+            mapOf(
+                K to listOf("anim.tabSpeed", "anim.resultsSpeed", "anim.menuSpeed", "anim.folderSpeed"),
+                B to listOf("anim.drawerShare", "anim.drawerFinish", "anim.drawerStagger", "anim.drawerCurve", "anim.tabStagger", "anim.tabCurve"),
+                M to listOf("anim.*"),
+            ),
             rest = M,
         ),
         SettingsSurface(

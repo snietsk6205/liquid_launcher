@@ -103,6 +103,12 @@ internal class ArrivalPose {
      * changes tab. [dp] is a dp in the units of the rectangles; [from] is where a shockwave starts, as a fraction of
      * the board (0.5, 0.5: its middle).
      */
+    /** 0.19.0 (D234): how much later each cell starts than the one before (1: as the motion has it; 0: all together). */
+    var stagger = 1f
+
+    /** A share of a motion that starts at [start] (scaled by [stagger]) and lasts [window]. */
+    private fun stage(t: Float, start: Float, window: Float): Float = ((t - start * stagger) / window).coerceIn(0f, 1f)
+
     fun set(style: ArrivalMotion, ms: Float, opening: Boolean, cell: Rect, board: Rect, dp: Float, from: Offset = Middle) {
         rest()
         if (style == ArrivalMotion.OFF || ms >= arrivalMs(style, opening)) return
@@ -238,7 +244,7 @@ internal class ArrivalPose {
                 camera = FLIP_CAMERA
             }
             ArrivalMotion.ROWS, ArrivalMotion.SWEEP -> {
-                val local = ms - (ROW_WAIT_MS + ROW_STAGGER_MS * at.rowIndex.coerceAtMost(12))
+                val local = ms - (ROW_WAIT_MS + ROW_STAGGER_MS * at.rowIndex.coerceAtMost(12)) * stagger
                 alpha = FastOutSlowInEasing.transform((local / ROW_FADE_MS).coerceIn(0f, 1f))
                 val rem = 1f - LinearOutSlowInEasing.transform((local / ROW_SLIDE_MS).coerceIn(0f, 1f))
                 if (style == ArrivalMotion.ROWS) shiftY = at.cellHeight / 7f * rem else shiftX = at.boardWidth / 15f * rem

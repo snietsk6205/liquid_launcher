@@ -1,5 +1,6 @@
 package dev.liquid.launcher.feature.home
 
+import dev.liquid.launcher.core.settings.derive
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,8 +42,17 @@ import kotlinx.coroutines.delay
 @Composable
 fun AnimationTile(kind: String, option: String, speed: Float, replay: Int, accent: Color, ink: Color, modifier: Modifier = Modifier) {
     var ms by remember { mutableFloatStateOf(0f) }
+    // 0.19.0 (D234): the drawer's and the tabs' timing, so the tiles show what the sliders set.
+    val store = dev.liquid.launcher.core.settings.SettingsStore.get(androidx.compose.ui.platform.LocalContext.current)
+    val drawerTiming by store.derive { drawerTiming() }
+    val tabTiming by store.derive { ArrivalTiming(stagger = get(dev.liquid.launcher.core.settings.LauncherSettings.AnimTabStagger) / 100f, curve = get(dev.liquid.launcher.core.settings.LauncherSettings.AnimTabCurve)) }
+    val motionMs = arrivalMs(ArrivalMotion.of(option), opening = true).toFloat()
+    // The drawer: the finger's part (as if the drawer opened at an even pace), then the finish.
+    val followMs = motionMs * drawerTiming.share.coerceIn(0f, 1f)
+    val drawerTotal = if (drawerTiming.share >= 1f || drawerTiming.finishMs <= 0f) motionMs else followMs + drawerTiming.finishMs
     val total = when (kind) {
-        "drawer", "folderApps" -> arrivalMs(ArrivalMotion.of(option), opening = true).toFloat()
+        "drawer" -> drawerTotal
+        "folderApps" -> arrivalMs(ArrivalMotion.of(option), opening = true).toFloat()
         "tab" -> arrivalMs(ArrivalMotion.of(option), opening = false).toFloat()
         "results" -> (wordMs(WordMotion.of(option)) + wordWaitMs(5)).toFloat()
         "menu" -> popupMs(PopupMotion.of(option)).toFloat().takeIf { it > 0f } ?: 420f
@@ -69,7 +79,17 @@ fun AnimationTile(kind: String, option: String, speed: Float, replay: Int, accen
         contentAlignment = Alignment.Center,
     ) {
         when (kind) {
-            "drawer", "tab", "folderApps" -> ToyGrid(ArrivalMotion.of(option), opening = kind != "tab", { ms }, accent, ink, from = if (kind == "drawer") Offset(0.5f, 1f) else Offset(0.5f, 0.5f))
+            "drawer" -> ToyGrid(
+                ArrivalMotion.of(option), opening = true,
+                {
+                    val t = ms
+                    if (drawerTotal == motionMs || t <= followMs) t
+                    else followMs + (t - followMs) / drawerTiming.finishMs * (motionMs - followMs)
+                },
+                accent, ink, from = Offset(0.5f, 1f), timing = drawerTiming,
+            )
+            "tab" -> ToyGrid(ArrivalMotion.of(option), opening = false, { ms }, accent, ink, from = Offset(0.5f, 0.5f), timing = tabTiming)
+            "folderApps" -> ToyGrid(ArrivalMotion.of(option), opening = true, { ms }, accent, ink, from = Offset(0.5f, 0.5f))
             "results" -> ToyResults(WordMotion.of(option), { ms }, accent, ink)
             "menu" -> ToyMenu(PopupMotion.of(option), { ms / total }, accent, ink)
             else -> ToyFolder(PanelMotion.of(option), { ms / total }, accent, ink)
@@ -78,9 +98,10 @@ fun AnimationTile(kind: String, option: String, speed: Float, replay: Int, accen
 }
 
 @Composable
-private fun ToyGrid(style: ArrivalMotion, opening: Boolean, ms: () -> Float, accent: Color, ink: Color, from: Offset) {
-    val arrival = remember(style, opening) {
-        if (opening) GridArrival(GridBoard(), style, ms, from = from) else GridArrival(GridBoard(), ArrivalMotion.OFF, { 0f }, style, ms)
+private fun ToyGrid(style: ArrivalMotion, opening: Boolean, ms: () -> Float, accent: Color, ink: Color, from: Offset, timing: ArrivalTiming = ArrivalTiming()) {
+    val arrival = remember(style, opening, timing) {
+        if (opening) GridArrival(GridBoard(), style, ms, from = from, openingTiming = timing)
+        else GridArrival(GridBoard(), ArrivalMotion.OFF, { 0f }, style, ms, changeTiming = timing)
     }
     Column(Modifier.fillMaxSize().arrivalBoard(arrival), verticalArrangement = Arrangement.SpaceEvenly) {
         repeat(4) { r ->
