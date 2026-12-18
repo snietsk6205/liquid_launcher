@@ -51,6 +51,35 @@ object DebugLog {
 
     fun snapshot(): List<LogEntry> = synchronized(buffer) { buffer.toList() }
 
+    /**
+     * 0.19.0 (D232): entries written before the launcher restarted itself go back in front of this start's, so a
+     * restart loses nothing of the log (it was kept in memory only).
+     */
+    fun restore(older: List<LogEntry>) {
+        if (older.isEmpty()) return
+        synchronized(buffer) {
+            val now = buffer.toList()
+            buffer.clear()
+            buffer.addAll(older)
+            buffer.addAll(now)
+            while (buffer.size > maxEntries) buffer.removeFirst()
+        }
+        _version.value = _version.value + 1
+    }
+
+    /** One entry a line, tab-separated, for [restore] after a restart; line breaks inside a message kept as "\\n". */
+    fun encode(entries: List<LogEntry>): String = entries.joinToString("\n") { e ->
+        "${e.wallTime}\t${e.level.name}\t${e.tag.replace('\t', ' ').replace("\n", "\\n")}\t${e.message.replace('\t', ' ').replace("\n", "\\n")}"
+    }
+
+    fun decode(text: String): List<LogEntry> = text.lineSequence().mapNotNull { line ->
+        val parts = line.split('\t', limit = 4)
+        if (parts.size < 4) return@mapNotNull null
+        val time = parts[0].toLongOrNull() ?: return@mapNotNull null
+        val level = runCatching { LogLevel.valueOf(parts[1]) }.getOrNull() ?: return@mapNotNull null
+        LogEntry(time, level, parts[2].replace("\\n", "\n"), parts[3].replace("\\n", "\n"))
+    }.toList()
+
     fun clear() {
         synchronized(buffer) { buffer.clear() }
         _version.value = _version.value + 1

@@ -484,6 +484,25 @@ internal fun WallpaperStudio(
         }
     }
 
+    /** [pick] loaded and straight into placing (0.19.0: the Slices picker's long press opens the screen this way). */
+    fun placePick(pick: WallpaperPick) {
+        scope.launch {
+            state.busy = true
+            val key = keyOf(pick)
+            val item = (pick as? WallpaperPick.Library)?.item
+            Wallpapers.source(context, data, pick)?.let { source ->
+                state.choosing = pick
+                state.flow = state.flow.tap(key)
+                val placed = item?.let { Wallpapers.layoutPlacement(data, it.id) }
+                state.select(
+                    pick, source, placed?.first ?: item?.crop ?: CropSpec.Centre,
+                    placed?.second ?: item?.parallax?.takeIf { it >= 0f } ?: Wallpapers.defaultParallax(data),
+                )
+                state.flow = state.flow.loaded(key).place()
+            } ?: controller.toast("Could not read that picture")
+            state.busy = false
+        }
+    }
     fun placeCurrent() {
         if (state.flow.waiting) return
         if (state.source != null && state.flow.applies != null) {
@@ -495,18 +514,15 @@ internal fun WallpaperStudio(
             controller.toast("Pick a picture first")
             return
         }
-        scope.launch {
-            state.busy = true
-            val pick = WallpaperPick.Library(item)
-            val key = keyOf(pick)
-            Wallpapers.source(context, data, pick)?.let { source ->
-                state.choosing = pick
-                state.flow = state.flow.tap(key)
-                val placed = Wallpapers.layoutPlacement(data, item.id)
-                state.select(pick, source, placed?.first ?: item.crop, placed?.second ?: item.parallax.takeIf { it >= 0f } ?: Wallpapers.defaultParallax(data))
-                state.flow = state.flow.loaded(key).place()
-            }
-            state.busy = false
+        placePick(WallpaperPick.Library(item))
+    }
+
+    // 0.19.0 (D233): opened by a long press in the Slices picker: that picture, ready to move and zoom.
+    LaunchedEffect(Unit) {
+        controller.wallpaperPlacePick?.let { pick ->
+            controller.wallpaperPlacePick = null
+            DebugLog.event("Wallpaper", "Slices picker: long press, the picture opens to be placed")
+            placePick(pick)
         }
     }
 

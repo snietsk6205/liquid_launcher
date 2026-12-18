@@ -257,6 +257,15 @@ object SettingsMap {
             ),
         ),
         // 0.16.0: the library's own options, and what each layout keeps of the wallpaper (D202).
+        // 0.19.0 (D233): the Slices picker's own page; the same settings as its gear button.
+        SettingsSurface(
+            "slices", "Slices picker", "The picker from the home menu: sizes, place, curve, wobble, blur, and what a tap does", SettingsEntry.WALLPAPER, listOf("slices"),
+            mapOf(
+                L to listOf("slices.height", "slices.collapsed", "slices.open", "slices.skew", "slices.spacing", "slices.x", "slices.y", "slices.curve"),
+                K to listOf("slices.wobble", "slices.blur", "slices.dim", "slices.dots"),
+                B to listOf("slices.applyTo", "slices.transitionMode", "slices.transition", "slices.speed"),
+            ),
+        ),
         SettingsSurface(
             "wallpaperLibrary", "Library", "The order of the pictures and how many recent ones", SettingsEntry.WALLPAPER, listOf("wallpaperLibrary"),
             mapOf(L to listOf("wallpaper.librarySort"), B to listOf("wallpaper.history")),
@@ -347,6 +356,12 @@ object SettingsMap {
             "log", "Debug log", "What is recorded, in how much detail", SettingsEntry.SYSTEM, listOf("log"),
             mapOf(M to listOf("log.*")),
         ),
+        // 0.19.0 (D232).
+        SettingsSurface(
+            "restart", "Restart timer", "The launcher starts afresh by itself, while the screen is off", SettingsEntry.SYSTEM, listOf("restart"),
+            mapOf(B to listOf("restart.*")),
+            rest = B,
+        ),
         SettingsSurface(
             "state", "The launcher's own state", "Counters, facts about this phone and set-up steps", SettingsEntry.SYSTEM, listOf("state", "updates"),
             emptyMap(), internal = true,
@@ -360,6 +375,8 @@ object SettingsMap {
     data class Editor(val title: String, val summary: String, val keywords: String, val surfaceId: String, val tab: SettingsTab)
 
     val editors: List<Editor> = listOf(
+        // 0.19.0 (D233).
+        Editor("My transitions", "The transitions the Slices picker plays in order or shuffled when you tap a picture", "slices picker transitions list mine order shuffle", "slices", SettingsTab.BEHAVIOUR),
         Editor("Search page cards", "Which cards the search page shows and in what order: the Today line (calendar and exams), the study card, Ask Claude, your apps, and every other card",
             "search page cards order today line calendar month exam countdown timeline widgets claude prompts commands next block apps calm", "search", SettingsTab.LAYOUT),
         Editor("Pill items", "What the pill holds and in what order", "pill items slots icons order search apps claude study live focus music", "pill", SettingsTab.LAYOUT),

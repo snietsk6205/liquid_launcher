@@ -316,13 +316,24 @@ class MainActivity : ComponentActivity() {
 
         intent?.let { takeSearchText(it) }
         intent?.let { takeSharedPictures(it) }
-        intent?.getStringExtra(EXTRA_OPEN)?.let { returnState.request = it }
+        intent?.getStringExtra(EXTRA_OPEN)?.let { if (!restartAsked(it)) returnState.request = it }
 
         val lastCrash = java.io.File(filesDir, "last-crash.txt")
         if (lastCrash.exists()) {
             DebugLog.error("App", "previous run crashed:\n" + lastCrash.readText().take(4000))
             lastCrash.delete()
         }
+    }
+
+    /**
+     * 0.19.0 (D232): Settings › System › Restart timer › "Restart now", and the emulator test: the launcher goes to the
+     * back and restarts as the timer would (data, settings and log kept), without waiting for the screen to go off.
+     */
+    private fun restartAsked(request: String): Boolean {
+        if (request != "restartNow") return false
+        moveTaskToBack(true)
+        RestartTimer.restart(application as LauncherApp, "asked by hand (Settings › System › Restart timer › Restart now)")
+        return true
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -333,7 +344,7 @@ class MainActivity : ComponentActivity() {
         takeSearchText(intent)
         takeSharedPictures(intent)
         intent.getStringExtra(EXTRA_OPEN)?.let {
-            returnState.request = it
+            if (!restartAsked(it)) returnState.request = it
             return
         }
         // A return after the drawer or keyboard was left open: make sure nothing of it is left.

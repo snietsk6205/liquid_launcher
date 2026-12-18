@@ -52,20 +52,22 @@ object LauncherSettings {
         val Exclusions = SettingsSection("exclusions", "Exclusions and safety", "When not to redirect, loop guard", "Redirect")
         val Handover = SettingsSection("handover", "Hand-over", "How the launcher appears after a redirect", "Redirect")
         val Log = SettingsSection("log", "Debug log", "What is recorded", "Redirect")
+        val Restart = SettingsSection("restart", "Restart timer", "The launcher starts afresh by itself while the screen is off", "Redirect")
+        val Slices = SettingsSection("slices", "Slices picker", "The wallpaper picker's slices: sizes, place, curve, wobble, blur, and what a tap does", "Look")
         val Calendar = SettingsSection("calendar", "Calendar", "What grows out of the clock's date: size, views, the week, days and glass", "Calendar")
         val CalendarDays = SettingsSection("calendarDays", "Holidays and school year", "Tunisia's holidays, the Islamic dates and your school year", "Calendar")
         val CalendarWidget = SettingsSection("calendarWidget", "Calendar widget", "The calendar's settings, or its own", "Calendar")
 
         // In the order the settings app lists them; sections with the same group sit under one heading.
         val all = listOf(
-            Theme, Wallpaper, Icons, Glass, Buttons, Effects, Clock,
+            Theme, Wallpaper, Slices, Icons, Glass, Buttons, Effects, Clock,
             Home, Pill, Dock, Folders, HomeMenu, Menu, Gestures,
             Drawer, Tags, DrawerMotion, DrawerIndex, Search,
             Motion, Animations, Notices,
             Layouts, Backup,
             Study,
             Calendar, CalendarDays, CalendarWidget,
-            Redirect, Detection, Exclusions, Handover, Log,
+            Redirect, Detection, Exclusions, Handover, Log, Restart,
         )
     }
 
@@ -2294,8 +2296,8 @@ object LauncherSettings {
             "Each wallpaper can have its own while you place it. 0 keeps it still",
         section = "wallpaper", keywords = "wallpaper parallax scroll pages move slide",
     )
-    /** The transitions a wallpaper or layout change can use (0.16.0: shared by both settings; "pill" is new). */
-    private val transitionStyles = listOf(
+    /** The transitions a wallpaper or layout change can use (0.16.0: shared by both settings; "pill" is new; 0.19.0: public for the Slices picker's list editor). */
+    val transitionStyles = listOf(
         "liquid" to "Liquid: blurs away as the new screen settles",
         "ripple" to "Ripple: a wave from the picture you tapped",
         "pill" to "Liquid wipe: grows out of the pill",
@@ -2331,11 +2333,11 @@ object LauncherSettings {
     val WallpaperPicker = ChoiceSetting(
         key = "wallpaper.picker", default = "slices",
         options = listOf(
-            "slices" to "Slices: the whole library as tall slices, with colour chips and Home, Lock or Both",
+            "slices" to "Slices: the whole library as tall slices; tap one to put it on, hold it to place it first",
             "strip" to "The strip: favourites and recent wallpapers in one row (as before 0.18.0)",
         ),
         title = "Wallpaper from the home menu",
-        summary = "Hold empty space › Wallpaper. In Slices, tap the picture in the middle to choose where it goes, its transition and speed",
+        summary = "Hold empty space › Wallpaper. What a tap in Slices does is in Slices picker, below",
         section = "wallpaper", keywords = "wallpaper picker slices strip skwd home menu quick switch",
     )
     /** 0.18.0 (Phase 5): the shape the sand flies in. */
@@ -3218,6 +3220,137 @@ object LauncherSettings {
         section = "layouts", keywords = "layouts auto save keep changes",
     )
 
+    // ---- 0.19.0 (D233): the Slices picker, every number a setting (the Design lab's sliders and more) ----
+
+    val SlicesHeight = IntSetting(
+        key = "slices.height", default = 55, min = 30, max = 80, step = 1, unit = "%",
+        title = "Slice height", summary = "Of the screen's height",
+        section = "slices", keywords = "slices picker wallpaper height tall size",
+    )
+    val SlicesCollapsed = IntSetting(
+        key = "slices.collapsed", default = 64, min = 24, max = 160, step = 2, unit = "dp",
+        title = "Width of the other slices", summary = "The slices beside the one in the middle",
+        section = "slices", keywords = "slices picker collapsed width narrow",
+    )
+    val SlicesOpen = IntSetting(
+        key = "slices.open", default = 70, min = 40, max = 95, step = 1, unit = "%",
+        title = "Width of the middle slice", summary = "Of the screen's width",
+        section = "slices", keywords = "slices picker open width expanded middle",
+    )
+    val SlicesSkew = IntSetting(
+        key = "slices.skew", default = 24, min = -60, max = 60, step = 2, unit = "dp",
+        title = "Slant", summary = "How far the top of each slice leans right (negative: left)",
+        section = "slices", keywords = "slices picker skew slant lean parallelogram",
+    )
+    val SlicesSpacing = IntSetting(
+        key = "slices.spacing", default = 0, min = 0, max = 40, step = 1, unit = "dp",
+        title = "Space between slices",
+        section = "slices", keywords = "slices picker spacing gap",
+    )
+    val SlicesX = IntSetting(
+        key = "slices.x", default = 0, min = -150, max = 150, step = 2, unit = "dp",
+        title = "Position across", summary = "Moves the strip left (negative) or right",
+        section = "slices", keywords = "slices picker position x horizontal left right offset",
+    )
+    val SlicesY = IntSetting(
+        key = "slices.y", default = 46, min = 20, max = 80, step = 1, unit = "%",
+        title = "Position up and down", summary = "Where the middle of the strip sits, from the top of the screen",
+        section = "slices", keywords = "slices picker position y vertical height offset",
+    )
+    val SlicesCurve = IntSetting(
+        key = "slices.curve", default = 0, min = -120, max = 120, step = 2, unit = "dp",
+        title = "Curve", summary = "The slices away from the middle sit lower (a smile) or higher (negative: an arch)",
+        section = "slices", keywords = "slices picker curve arc bend smile arch",
+    )
+    val SlicesWobble = IntSetting(
+        key = "slices.wobble", default = 100, min = 0, max = 150, step = 5, unit = "%",
+        title = "Wobble", summary = "How much the slices bend with the speed and bounce when they stop (0: straight and still)",
+        section = "slices", keywords = "slices picker wobble bounce bend spring jelly",
+    )
+    val SlicesBlur = IntSetting(
+        key = "slices.blur", default = 0, min = 0, max = 60, step = 2, unit = "dp",
+        title = "Blur behind the slices", summary = "0: off, the home screen shows behind them. Otherwise a blurred copy of the picture in the middle",
+        section = "slices", keywords = "slices picker blur background behind",
+    )
+    val SlicesDim = IntSetting(
+        key = "slices.dim", default = 45, min = 0, max = 90, step = 5, unit = "%",
+        title = "Dim behind the slices", summary = "Darkens what is behind, so the slices and the buttons stand out",
+        section = "slices", keywords = "slices picker dim dark background veil",
+    )
+    val SlicesDots = BoolSetting(
+        key = "slices.dots", default = true,
+        title = "Colour dots", summary = "At the bottom: one dot per main colour of your pictures, to show only those",
+        section = "slices", keywords = "slices picker colour color filter dots",
+    )
+    val SlicesApplyTo = ChoiceSetting(
+        key = "slices.applyTo", default = "auto",
+        options = listOf(
+            "auto" to "As Settings › Wallpaper says (the lock screen too or not)",
+            "home" to "Home screen",
+            "lock" to "Lock screen",
+            "both" to "Both",
+        ),
+        title = "A tap applies the picture to",
+        section = "slices", keywords = "slices picker apply home lock both screen",
+    )
+    val SlicesTransitionMode = ChoiceSetting(
+        key = "slices.transitionMode", default = "fixed",
+        options = listOf(
+            "fixed" to "One transition (below)",
+            "list" to "My list, in order",
+            "shuffle" to "My list, shuffled",
+            "random" to "Any transition, at random",
+        ),
+        title = "Transition when you tap",
+        summary = "The picture changes at once, with this transition (a long press places it first)",
+        section = "slices", keywords = "slices picker transition random list order shuffle",
+    )
+    val SlicesTransition = ChoiceSetting(
+        key = "slices.transition", default = "same",
+        options = listOf("same" to "The wallpaper's transition (Settings › Wallpaper)") + transitionStyles.filter { it.first != "none" },
+        title = "The one transition",
+        section = "slices", keywords = "slices picker transition fixed one",
+    )
+    val SlicesTransitionList = StringListSetting(
+        key = "slices.transitionList", default = listOf("liquid", "ripple", "ink", "sand"),
+        title = "My transitions",
+        section = "state", keywords = "slices picker transition list mine", hidden = true,
+    )
+    val SlicesListAt = IntSetting(
+        key = "slices.listAt", default = 0, min = 0, max = 1000,
+        title = "Where the Slices picker is in your list of transitions",
+        section = "state", hidden = true,
+    )
+    val SlicesSpeed = IntSetting(
+        key = "slices.speed", default = 100, min = 40, max = 250, step = 10, unit = "%",
+        title = "Transition length", summary = "Against the wallpaper's transition length (60 %: fast, 160 %: slow)",
+        section = "slices", keywords = "slices picker transition speed length slow fast",
+    )
+
+    // ---- 0.19.0 (D232): restart timer ----
+
+    val RestartEvery = ChoiceSetting(
+        key = "restart.every", default = "off",
+        options = listOf(
+            "off" to "Off",
+            "6h" to "Every 6 hours",
+            "12h" to "Every 12 hours",
+            "24h" to "Every 24 hours",
+            "night" to "Every night, at the time below",
+        ),
+        title = "Restart the launcher by itself",
+        summary = "Only while the screen is off and another app was in front, never during a transition. Your layout, settings, " +
+            "wallpaper and the debug log are kept; the redirect comes back by itself. Each restart is a line in the debug log",
+        section = "restart", keywords = "restart reboot relaunch fresh memory timer every night hours schedule",
+    )
+    val RestartNightAt = ChoiceSetting(
+        key = "restart.nightAt", default = "240",
+        options = (0 until 48).map { half -> (half * 30).toString() to "%02d:%02d".format(java.util.Locale.ROOT, half / 2, (half % 2) * 30) },
+        title = "Night restart at",
+        summary = "If the screen is on then, it waits for the screen to go off (until four hours later; otherwise the next night)",
+        section = "restart", keywords = "restart night time hour clock",
+    )
+
     // ---- Debug log ----
 
     val LogEnabled = BoolSetting(
@@ -3359,7 +3492,9 @@ object LauncherSettings {
         WallpaperEffect, WallpaperEffectAmount, WallpaperEffectSpeed, WallpaperEffectBrightness, WallpaperEffectSize,
         WallpaperEffectColour, WallpaperEffectReact,
     ) + GlassDefault.settings + glassSurfaces.flatMap { it.settings } + listOf(
-        LogEnabled, LogVerbosity, LogSize,
+        LogEnabled, LogVerbosity, LogSize, RestartEvery, RestartNightAt,
+        SlicesHeight, SlicesCollapsed, SlicesOpen, SlicesSkew, SlicesSpacing, SlicesX, SlicesY, SlicesCurve, SlicesWobble,
+        SlicesBlur, SlicesDim, SlicesDots, SlicesApplyTo, SlicesTransitionMode, SlicesTransition, SlicesTransitionList, SlicesListAt, SlicesSpeed,
         RecentlyChanged, LastSystemLauncherVersion, LastSystemLauncher, DetectorVerified,
         StatsKey, StatsHomeSeen, StatsHomeUnseen, StatsRecentsSeen, StatsRecentsUnseen, StatsInterrupted, StatsFallbacks, StatsReopened, SetupAppLaunchDone, SetupEmptyHomeDone, SetupMacrosDone,
     )

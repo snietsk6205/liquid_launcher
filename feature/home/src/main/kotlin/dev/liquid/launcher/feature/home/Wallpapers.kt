@@ -225,8 +225,14 @@ object Wallpapers {
         val bitmap = WallpaperStore.get(context).render(source, useCrop, useParallax)
         source.recycle()
         ColourTiming.mark("wallpaper decoded and placed")
-        val tone = WallpaperTones.fromBitmap(bitmap)
-        val palette = tone?.let { data.paletteFor(it.primary) }
+        // 0.19.0 (D231): the colours were worked out on the main thread, from the full-size picture: Med's log showed the
+        // switch's longest frame (67–156 ms) "getting the new picture ready". Now on a worker; and the picture is handed to
+        // the GPU now (prepareToDraw starts the upload on the render thread), not in the frame that first shows it.
+        val (tone, palette) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            bitmap.prepareToDraw()
+            val tone = WallpaperTones.fromBitmap(bitmap)
+            tone to tone?.let { data.paletteFor(it.primary) }
+        }
         ColourTiming.mark("palette ready (from the picture)")
         return PreparedWallpaper(bitmap, pick, useCrop, useParallax, tone, palette)
     }

@@ -217,7 +217,7 @@ private fun pageEnv(env: PageEnv, page: dev.liquid.launcher.core.data.HomePage):
 private fun savedImageKey(wallpaper: WallpaperStore): Any? = wallpaper.image.collectAsState().value
 
 /** How the home screen is shown: the real thing, or a miniature inside the settings app. */
-enum class HomeMode { Live, Preview, PreviewDrawer, PreviewDrawerMotion, PreviewDrawerIndex, PreviewMenu, PreviewHomeMenu, PreviewToday, PreviewSearch, PreviewEffects, PreviewCalendar }
+enum class HomeMode { Live, Preview, PreviewDrawer, PreviewDrawerMotion, PreviewDrawerIndex, PreviewMenu, PreviewHomeMenu, PreviewToday, PreviewSearch, PreviewEffects, PreviewCalendar, PreviewSlices }
 
 @Composable
 fun HomeScreen(
@@ -380,7 +380,7 @@ private fun HomeScreenBody(
         val source = image
         value = if (source != null && homeBlurDp > 0) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                source to dev.liquid.launcher.core.designsystem.WallpaperBlur.blur(source.asAndroidBitmap(), homeBlurDp * density1.density).asImageBitmap()
+                source to dev.liquid.launcher.core.designsystem.WallpaperBlur.blur(source.asAndroidBitmap(), homeBlurDp * density1.density).also { it.prepareToDraw() }.asImageBitmap()
             }
         } else {
             null
@@ -388,7 +388,8 @@ private fun HomeScreenBody(
     }
     val blurredWallpaper = blurredPair?.takeIf { it.first === image && homeBlurDp > 0 }?.second
     // The blur behind the drawer and behind search: a blurred copy of the wallpaper, made once,
-    // that fades in over the sharp one. Costs two textured quads per frame. Up to 0.5.0 the whole
+    // that fades in over the sharp one. 0.19.0 (D231): both copies go to the GPU as soon as they are made
+    // (prepareToDraw), not in the first frame of the drawer opening. Costs two textured quads per frame. Up to 0.5.0 the whole
     // home screen went through a live blur whose radius changed every frame, the most expensive
     // thing in the transition (now an option, "Blur the icons too").
     val deepBlurDp = maxOf(motionShown.homeBlurDp, searchBlurDp)
@@ -396,7 +397,7 @@ private fun HomeScreenBody(
         val source = image
         value = if (source != null && deepBlurDp > 0 && !motionShown.liveBlur) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                dev.liquid.launcher.core.designsystem.WallpaperBlur.blur(source.asAndroidBitmap(), (homeBlurDp + deepBlurDp) * density1.density).asImageBitmap()
+                dev.liquid.launcher.core.designsystem.WallpaperBlur.blur(source.asAndroidBitmap(), (homeBlurDp + deepBlurDp) * density1.density).also { it.prepareToDraw() }.asImageBitmap()
             }
         } else {
             null
@@ -681,6 +682,14 @@ private fun HomeScreenBody(
     // W3: what is on screen, written next to the frame times in the debug log (FrameMeter), so their cost is known.
     val costTheme = LocalControls.current?.theme
     SideEffect { FrameCost.describe(wallpaperFx, costTheme) }
+    // 0.19.0 (D232): the restart timer asks the live home screen whether something is open or moving.
+    if (live) {
+        androidx.compose.runtime.DisposableEffect(controller) {
+            val check: () -> String? = { controller.busyForRestart() }
+            RestartGate.busy = check
+            onDispose { if (RestartGate.busy === check) RestartGate.busy = null }
+        }
+    }
     if (live) {
         // 0.10.4: the frame meter names the screen that is open; read in a flow, so the home screen never recomposes for it.
         LaunchedEffect(controller) {
@@ -1115,7 +1124,9 @@ private fun HomeScreenBody(
             WallpaperStrip(glass, lightBackground, overlayBackdrop, controller)
         }
         // 0.18.0 (Phase 4): the Slices picker.
-        Presence(if (live && controller.wallpaperSlices) Unit else null, onClose = { controller.back() }) {
+        // 0.19.0 (D233): Settings › Wallpaper › Slices picker shows the real picker as its live preview.
+        if (mode == HomeMode.PreviewSlices) SideEffect { controller.wallpaperSlices = true }
+        Presence(if ((live || mode == HomeMode.PreviewSlices) && controller.wallpaperSlices) Unit else null, onClose = { controller.back() }) {
             SlicesPicker(glass, lightBackground, overlayBackdrop, controller)
         }
         // 0.13.0 (D178): the flashcards due, from the pill's live item or a card search found.

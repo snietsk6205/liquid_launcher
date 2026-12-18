@@ -20,7 +20,7 @@ import dev.liquid.launcher.core.designsystem.WallpaperStore
 object HomePreviews {
     val sections = setOf(
         "home", "icons", "clock", "pill", "glass", "drawer", "tags", "drawerMotion", "drawerIndex", "menu", "homeMenu", "wallpaper", "theme", "folders",
-        "dock", "buttons", "study", "search", "effects", "calendar", "calendarDays", "calendarWidget",
+        "dock", "buttons", "study", "search", "effects", "calendar", "calendarDays", "calendarWidget", "slices",
     )
 
     fun modeFor(sectionId: String): HomeMode = when (sectionId) {
@@ -32,6 +32,8 @@ object HomePreviews {
         "buttons", "study" -> HomeMode.PreviewToday
         "search" -> HomeMode.PreviewSearch
         "effects" -> HomeMode.PreviewEffects
+        // 0.19.0 (D233): the real Slices picker over the home screen.
+        "slices" -> HomeMode.PreviewSlices
         // 0.16.0 (D209): the calendar open over the home screen (the widget's page shows the home screen with it).
         "calendar", "calendarDays" -> HomeMode.PreviewCalendar
         else -> HomeMode.Preview

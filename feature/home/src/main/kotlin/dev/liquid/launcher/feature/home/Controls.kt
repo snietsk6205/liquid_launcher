@@ -9,6 +9,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -508,13 +512,15 @@ internal fun GlassButton(
     accent: Color? = null,
     contentDescription: String? = text,
     enabled: Boolean = true,
+    /** 0.19.0 (D233): a round button showing a filled dot of this paint (the Slices picker's colour dots). */
+    dot: androidx.compose.ui.graphics.Brush? = null,
     onClick: () -> Unit,
 ) {
     val env = LocalControls.current
     val look = env?.look ?: ControlLook()
     val theme = env?.theme
     // P4: a button with an icon and no text is a round tool button in the theme.
-    val kind = theme?.let { themeKind(it, look, emphasis, tool = text == null && icon != null) }
+    val kind = theme?.let { themeKind(it, look, emphasis, tool = text == null && (icon != null || dot != null)) }
     val shape = if (kind != null) themeShape(kind) else RoundedCornerShape(percent = look.cornerPercent)
     val outline: androidx.compose.ui.graphics.Shape = if (kind != null) themeOutlineOf(kind) else shape
     val interaction = remember { MutableInteractionSource() }
@@ -544,6 +550,15 @@ internal fun GlassButton(
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
     ) {
         if (icon != null) LauncherIcon(icon, contentDescription = if (text == null) contentDescription else null, tint = surface.content, size = (h * 0.5f).dp)
+        if (dot != null) {
+            Box(
+                Modifier
+                    .size((h * 0.4f).dp)
+                    .background(dot, androidx.compose.foundation.shape.CircleShape)
+                    .border(1.dp, surface.content.copy(alpha = if (emphasis == ControlEmphasis.Selected) 0.95f else 0.35f), androidx.compose.foundation.shape.CircleShape)
+                    .then(if (text == null && contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier),
+            )
+        }
         if (icon != null && text != null) Spacer(Modifier.width(6.dp))
         if (text != null) {
             Text(

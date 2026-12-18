@@ -85,7 +85,33 @@ internal data class SliceSizes(
     val expandedShare: Float = 0.7f,
     val skewDp: Float = 24f,
     val spacingDp: Float = 0f,
+    /** 0.19.0 (D233): the strip moved across (dp) and its middle's height (share of the screen from the top). */
+    val offsetXDp: Float = 0f,
+    val centreY: Float = 0.46f,
+    /** 0.19.0: the outer slices lower (positive, dp at one slice from the middle, growing with the square) or higher. */
+    val curveDp: Float = 0f,
+    /** 0.19.0: how much the slices bend with the speed (1: skwd-wall's; 0: straight). */
+    val wobble: Float = 1f,
 )
+
+/** 0.19.0 (D233): the Slices picker's sizes from Settings › Wallpaper › Slices picker (and its gear panel). */
+internal fun dev.liquid.launcher.core.settings.SettingsStore.sliceSizes(): SliceSizes {
+    val s = dev.liquid.launcher.core.settings.LauncherSettings
+    return SliceSizes(
+        heightShare = get(s.SlicesHeight) / 100f,
+        collapsedDp = get(s.SlicesCollapsed).toFloat(),
+        expandedShare = get(s.SlicesOpen) / 100f,
+        skewDp = get(s.SlicesSkew).toFloat(),
+        spacingDp = get(s.SlicesSpacing).toFloat(),
+        offsetXDp = get(s.SlicesX).toFloat(),
+        centreY = get(s.SlicesY) / 100f,
+        curveDp = get(s.SlicesCurve).toFloat(),
+        wobble = get(s.SlicesWobble) / 100f,
+    )
+}
+
+/** The camera's damping for [wobble] (1: skwd-wall's 0.45; 0: 1, no bounce; more than 1: bouncier). */
+internal fun sliceZeta(wobble: Float): Float = (1f - 0.55f * wobble).coerceIn(0.2f, 1f)
 
 internal class SliceCamera {
     /** The camera, as a slice index (not wrapped). */
@@ -145,7 +171,8 @@ internal fun SliceStrip(
     description: String,
     onFocusTap: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    centreY: Float = 0.46f,
+    /** 0.19.0 (D233): a long press on a slice (the Slices picker: place that picture). */
+    onLongPress: ((Int) -> Unit)? = null,
 ) {
     val view = LocalView.current
     // The camera's spring (skwd: k = ω² with ω = 6.64 / 0.25 s; c = 2√k·ζ), stepped every frame until it rests.
@@ -183,6 +210,8 @@ internal fun SliceStrip(
         val expanded = max(w * sizes.expandedShare, collapsed + 1f)
         val skew = with(density) { sizes.skewDp.dp.toPx() }
         val spacing = with(density) { sizes.spacingDp.dp.toPx() }
+        val offsetX = with(density) { sizes.offsetXDp.dp.toPx() }
+        val curve = with(density) { sizes.curveDp.dp.toPx() }
         val lc = max(collapsed - abs(skew), 1f)
         val le = max(expanded - abs(skew), 1f)
         val stride = lc + spacing
@@ -226,16 +255,27 @@ internal fun SliceStrip(
                         camera.x -= amount / perSlice
                     }
                 }
-                .pointerInput(n, perSlice, w) {
-                    detectTapGestures { pos ->
-                        if (n == 0) return@detectTapGestures
+                .pointerInput(n, perSlice, w, offsetX, onLongPress != null) {
+                    fun nearest(x: Float): Int {
                         var best = 0
                         var bestD = Float.MAX_VALUE
                         for (i in 0 until n) {
-                            val cx = w / 2f + centerOffset(wrapped(i, camera.x))
-                            val dd = abs(cx - pos.x)
+                            val cx = w / 2f + offsetX + centerOffset(wrapped(i, camera.x))
+                            val dd = abs(cx - x)
                             if (dd < bestD) { bestD = dd; best = i }
                         }
+                        return best
+                    }
+                    detectTapGestures(
+                        onLongPress = if (onLongPress == null) null else { pos ->
+                            if (n > 0) {
+                                Haptics.tick(view)
+                                onLongPress(nearest(pos.x))
+                            }
+                        },
+                    ) { pos ->
+                        if (n == 0) return@detectTapGestures
+                        val best = nearest(pos.x)
                         val d = wrapped(best, camera.x)
                         if (abs(d) < 0.5f) {
                             onFocusTap(best)
@@ -247,10 +287,10 @@ internal fun SliceStrip(
                 },
         ) {
             if (n == 0) return@Canvas
-            val cx = w / 2f
-            val cy = h * centreY
+            val cx = w / 2f + offsetX
+            val cy0 = h * sizes.centreY.coerceIn(0.1f, 0.9f)
             val halfView = w / 2f
-            val bendPx = if (wobble) wobbleBend(camera.v * perSlice, expanded) else 0f
+            val bendPx = if (wobble) wobbleBend(camera.v * perSlice, expanded) * sizes.wobble else 0f
             val enter = entrance()
             // Far slices first, the focused one last (skwd's slice_order); only those near enough to be seen.
             val reach = (w / stride / 2f + 3f).coerceAtMost(n / 2f)
@@ -260,6 +300,8 @@ internal fun SliceStrip(
             for (i in near) {
                 val d = wrapped(i, camera.x)
                 val itemX = cx + centerOffset(d)
+                // 0.19.0 (D233): the curve: each slice lower (or higher) with the square of its distance from the middle.
+                val cy = cy0 + curve * d * d
                 val focus = (1f - abs(d)).coerceIn(0f, 1f)
                 val sw = collapsed + (expanded - collapsed) * focus
                 // Roll-in from the centre: each slice opens from its middle, the outer ones later.

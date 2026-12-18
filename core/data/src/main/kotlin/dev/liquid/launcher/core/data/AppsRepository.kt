@@ -13,6 +13,7 @@ import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import dev.liquid.launcher.core.common.DebugLog
@@ -105,8 +106,45 @@ class AppsRepository(
             } else {
                 themed.copy(label = change.label ?: app.systemLabel, hidden = change.hidden, tags = change.tags, keepColours = change.keepColours)
             }
-        }.sortedWith { a, b -> collator.compare(a.label, b.label) }
+        }.sortedWith { a, b -> collator.compare(a.label, b.label) }.also { warmIcons(it) }
     }.stateIn(loadScope, SharingStarted.Eagerly, emptyList())
+
+    /**
+     * 0.19.0 (D231): every icon is handed to the GPU as soon as the list is built (Bitmap.prepareToDraw starts the upload
+     * on the render thread), not in the frame that first draws it: a fast letter-area swipe brought rows of new icons into
+     * view and each one was uploaded in that frame (Med's 0.18.0 log: the letter area at 30–37 % late, "sync" high).
+     * Each bitmap once; about 80 kB of GPU memory per icon.
+     */
+    private val warmed = java.util.Collections.newSetFromMap(java.util.WeakHashMap<android.graphics.Bitmap, Boolean>())
+
+    private fun warmIcons(list: List<AppEntry>) {
+        for (app in list) {
+            warmImage(app.icon)
+            warmImage(app.homeIcon)
+            warmArt(app.art)
+            warmArt(app.homeArt)
+        }
+    }
+
+    private fun warmBitmap(bitmap: android.graphics.Bitmap?) {
+        if (bitmap == null || bitmap.isRecycled) return
+        if (synchronized(warmed) { warmed.add(bitmap) }) runCatching { bitmap.prepareToDraw() }
+    }
+
+    private fun warmImage(image: ImageBitmap?) = warmBitmap(image?.let { runCatching { it.asAndroidBitmap() }.getOrNull() })
+
+    private fun warmArt(art: IconArt?) {
+        when (art) {
+            is IconArt.Mono -> {
+                warmBitmap(art.plate)
+                warmBitmap(art.glyph)
+                warmImage(art.badge)
+            }
+            is IconArt.Duotone -> warmImage(art.source)
+            is IconArt.Tint -> warmImage(art.source)
+            null -> Unit
+        }
+    }
 
     private val callback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(packageName: String?, user: UserHandle?) = reload()

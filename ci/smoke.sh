@@ -8,7 +8,7 @@
 # they always ran. Each part starts the same way (install, accessibility, first start, the redirect's warm-up) and
 # then runs its blocks:
 #   redirect  1 to 7b (redirect, recents, screen off, Settings, glass benchmark), 14c letter index, 12b another app's
-#             widget and the updates screen, 15 and 16 (shaders)
+#             widget and the updates screen, 15 and 16 (shaders), 20 the restart timer's restart (0.19.0)
 #   drawer    8b What's new, the drawer, 9c thirty tags, 9d picking (uses 9c's tags), search, the home menu, the
 #             wallpaper screen, edit mode, the Today panel on a fresh install; 11b the wallpaper library (0.16.0);
 #             19 the frame bench with Med's theme (0.19.0)
@@ -19,11 +19,12 @@ set -u
 
 PART=${1:-all}
 case "$PART" in
-  all)      BLOCKS="redirect settings drawer library bench study calendar index widget shaders speed" ;;
-  redirect) BLOCKS="redirect settings index widget shaders" ;;
+  all)      BLOCKS="redirect settings drawer library bench study calendar index widget shaders restart speed" ;;
+  redirect) BLOCKS="redirect settings index widget shaders restart" ;;
   drawer)   BLOCKS="drawer library bench" ;;
   study)    BLOCKS="study calendar speed" ;;
-  *) echo "smoke.sh: unknown part '$PART' (all, redirect, drawer or study)"; exit 2 ;;
+  restart15) BLOCKS="restart" ;;
+  *) echo "smoke.sh: unknown part '$PART' (all, redirect, drawer, study or restart15)"; exit 2 ;;
 esac
 
 PKG=dev.liquid.launcher
@@ -1972,6 +1973,40 @@ else
   fail "the real glass shader compiles"
   grep -E "liquid glass shader" "$LOG" | tail -4
 fi
+}
+
+blk_restart() {
+clear_anr
+# 0.19.0 (D232): the restart timer's restart (Settings › System › Restart timer › Restart now): the launcher saves its
+# data and log and ends its process; the system must bring the redirect's accessibility service back by itself (it
+# is a bound service), the log of before the restart must still be there, and Home from another app must redirect.
+section "20. Restart timer: the redirect comes back by itself"
+adb shell input keyevent KEYCODE_HOME
+sleep 1.5
+PID_BEFORE=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
+BACK0=$(grep -c "restart: back" "$LOG" || true)
+adb shell am start -n "$HOME_ACTIVITY" --es dev.liquid.launcher.OPEN restartNow >/dev/null
+restarted() { [ "$(grep -c "restart: back" "$LOG" || true)" -gt "$BACK0" ]; }
+wait_until 60 restarted || true
+PID_AFTER=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
+if restarted; then
+  pass "the launcher restarted (process $PID_BEFORE -> $PID_AFTER)"
+  grep "restart: " "$LOG" | tail -2 | sed 's/^.*Restart: /        /'
+else
+  fail "the launcher restarted (process $PID_BEFORE -> ${PID_AFTER:-none})"
+  grep -E "restart: |Restart" "$LOG" | tail -4 | sed 's/^/        /'
+fi
+if grep "restart: back" "$LOG" | tail -1 | grep -q "connected by itself"; then
+  pass "the redirect's accessibility service connected again by itself"
+else
+  fail "the redirect's accessibility service connected again by itself"
+fi
+wait_until 20 service_ready || true
+adb shell am start -a android.settings.SETTINGS >/dev/null
+wait_top "com.android.settings" 10 || echo "note: system settings did not open"
+sleep 2
+adb shell input keyevent KEYCODE_HOME
+if wait_top "$HOME_ACTIVITY" 8; then pass "after the restart, app -> home redirected"; else fail "after the restart, app -> home redirected"; redirect_trace; fi
 }
 
 blk_bench() {

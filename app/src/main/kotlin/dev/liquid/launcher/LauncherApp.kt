@@ -104,6 +104,8 @@ class LauncherApp : Application() {
             dev.liquid.launcher.feature.home.Wallpapers.migrate0170(data)
         }
         data.apps.start()
+        // 0.19.0 (D232): the restart timer (the log of before a restart comes back here, the next look is planned).
+        RestartTimer.onStart(this)
         watchScreen()
         // 0.13.1 (D180): the wallpaper behind WM Keyboard's keys follows every wallpaper the launcher shows (when on).
         dev.liquid.launcher.feature.settings.KeyboardWallpaper.start(this, settings, appScope)
@@ -126,6 +128,12 @@ class LauncherApp : Application() {
                 if (intent.action != android.content.Intent.ACTION_SCREEN_OFF) return
                 // A wallpaper still waiting to be handed to the system goes now: nobody is looking.
                 wallpaper.flushSystemWrite()
+                // 0.19.0 (D232): a restart that is due happens now, if nothing is in the way (a moment later, so the
+                // activity has stopped and the wallpaper's hand-over is on its way).
+                appScope.launch {
+                    kotlinx.coroutines.delay(1500)
+                    RestartTimer.check(this@LauncherApp, "the screen went off")
+                }
                 if (settings.get(LauncherSettings.WallpaperRotation) == "off") return
                 val pending = goAsync()
                 appScope.launch(kotlinx.coroutines.Dispatchers.Default) {

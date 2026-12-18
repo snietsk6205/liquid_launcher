@@ -301,6 +301,9 @@ class HomeController(
 
     var wallpaperStudio by mutableStateOf(false)
 
+    /** 0.19.0 (D233): the picture the wallpaper screen opens with, ready to be placed (the Slices picker's long press). */
+    var wallpaperPlacePick: WallpaperPick? = null
+
     /**
      * 0.16.0: Back while the wallpaper screen is open goes one step back inside it first (the peek, selecting, placing);
      * set by the screen. Returns true when it handled Back.
@@ -1423,6 +1426,16 @@ class HomeController(
                 speedChecking = false
             }
         }
+    }
+
+    /**
+     * 0.19.0 (D232): why the launcher must not restart itself right now (a transition playing, a screen open, the speed
+     * check), or null when nothing would be lost or cut short.
+     */
+    fun busyForRestart(): String? = when {
+        transitionJob?.isActive == true -> "a wallpaper transition is playing"
+        speedChecking -> "the speed check or the frame bench is running"
+        else -> openScreenName(this).takeIf { it != "home" }?.let { "the $it is open" }
     }
 
     /** 0.19.0 (D230): the Slices picker turns this many slices on (the frame bench's spin), then sets it back to 0. */
@@ -2987,3 +3000,12 @@ class HomeCallbacks(
     /** Opens a widget's own set-up screen; the callback gets whether it was completed. */
     val setUpWidget: (Int, (Boolean) -> Unit) -> Unit = { _, done -> done(true) },
 )
+
+/**
+ * 0.19.0 (D232): what the restart timer (in the app module) asks the home screen before restarting: null when nothing
+ * is open or moving, else why it must wait. Null while no home screen exists (nothing to cut short then).
+ */
+object RestartGate {
+    @Volatile
+    var busy: (() -> String?)? = null
+}
