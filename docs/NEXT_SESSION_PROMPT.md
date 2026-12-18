@@ -1,179 +1,124 @@
-# Liquid Launcher: wallpaper library, videos and the keyboard picture (brief for the next session)
+# Liquid Launcher 0.19.0: smoothness, the Slices picker done right, settings for everything (brief for the next session)
 
-> Status: handled by the session of 2026-12-04 to 12-05 (branch `ccr-fb1692aa-5r879i`, from main at 0.16.1): all four
-> steps done and released as 0.17.0 (D217 to D220). One change from the brief: Android refuses a `.nomedia` in Pictures,
-> so "Hidden from galleries" is a hidden folder, Pictures/.Liquid Launcher, which WM Keyboard can read only with All
-> files access (D220). 4b is a plan: `docs/KEYBOARD_PICTURES_BY_URI.md`. What was done, the step 2 timings, the phone
-> tests and the questions are in `docs/OPUS_LOG.md`, Entry 21. The newest code is on that branch, not on `main`.
+Continue Liquid Launcher (repo `snietsk6205/liquid_launcher`). Start from branch **`redesign/liquid` at 0.18.0**
+(released 2026-12-17, build 172, commit `3e0d1b9`; `main` is older). Target: **0.19.0**, shipped as **one version**
+with a report at the end. New decisions start at **D230**.
 
-Continue Liquid Launcher (repo `snietsk6205/liquid_launcher`). Start from `main` at 0.16.1 (2026-12-02). Work on the
-branch this session gives you. Target: **0.17.0**. New decisions start at **D217**.
+My phone: HONOR 90 Lite (CRT-NX1), MagicOS, Android 15 (API 35), 1080 × 2388, 60/90 Hz, no root.
 
-My phone: HONOR 90 Lite (MagicOS, no root). I no longer use Insular: my work profile is now run by my own app,
-**Liquid Vault** (`dev.liquid.vault`, repo `snietsk6205/liquid_vault`), which replaces it.
+**Before you write any code, ask me your questions** (one batch). After that I am not watching: when unsure, take the
+most sensible choice, write it in `DECISIONS.md`, and list it in the report.
 
-This session covers three problems I hit with 0.16.x, in the order below. Each step is a gate: finish it, typecheck,
-note it in the log, then go to the next. If time runs out, stop at the end of a step, never in the middle of one.
+## Read first (max 15 minutes)
+- `docs/OPUS_LOG.md` Entries 23–24, `DECISIONS.md` D221–D229, `CHANGELOG.md` 0.18.0, `THIRD_PARTY.md`.
+- The settings system: `core/settings/.../LauncherSettings.kt` (every setting declared once, in `all` and a
+  section), `SettingsMap.kt` (which page and tab: Layout / Look / Behaviour / More), `feature/settings/.../Pages.kt`
+  (editors and live previews), `SettingsPreviews` hooks set in `app/.../LauncherApp.kt`.
+- The Slices picker: `feature/home/.../SlicesPicker.kt`, `SliceStrip.kt`, the Design lab's size sliders in
+  `LabSlices.kt` (`SliceSizes`).
+- Animations: `AnimationPoses.kt`, `Animations.kt` (`drawerArrivalMs`, `MotionClock`), `AnimationTiles.kt`,
+  `feature/settings/.../AnimationsEditor.kt`.
+- Icons: `core/data/.../IconPacks.kt` (appfilter, iconback/iconmask/iconupon/scale), `IconShapes`, `AppsRepository.kt`.
+- The frame meter: `app/.../FrameMeter.kt` ("Frames:" lines in the debug log, per screen).
+- WM Keyboard's settings, to match their depth: github.com/wasi-master/wmkeyboard (MIT), its settings screens and
+  `AnimationSettings.kt`.
 
-## Read before coding (max 15 minutes)
-- `docs/FABLE_LOG.md` and `docs/OPUS_LOG.md`, last sections: what exists and the known limits.
-- `DECISIONS.md` D180 (keyboard picture), D198 (collections), D202 (layout's own wallpaper and collection),
-  D205 (Island/Insular, linked folders, "+ Files"), D206 (saved copies), D207 (video wallpapers).
-- `CHANGELOG.md` 0.16.0 and 0.16.1.
-- In the Vault repo (read only): `docs/PLAN.md` "Phase 5 — Launcher integration", and the `bridge.vault` /
-  `bridge.personal` providers in `app/src/main/AndroidManifest.xml` and `app/src/main/kotlin/dev/liquid/vault/bridge/`.
-- `tools/typecheck/README.md`: run `fetch.sh` once, then `tc.sh` and `ut.sh` after every change.
+## Rules that still hold (from the redesign brief)
+- Don't break what works: the hidden widget trick (Med HQ), the Liquid Vault integration, existing settings and data
+  sources, and what each Study-sheet action does today.
+- Leave my data alone: no new network permissions; never write to my Google Calendar, Drive or Gmail.
+- Every library and every piece of ported code goes in `THIRD_PARTY.md` with its licence and copyright line; check
+  each ported file's header.
+- Accessibility: touch targets of at least 48 dp; content descriptions on icon-only buttons; text contrast of at least
+  4.5:1 over glass, with a darker tint behind text when the wallpaper is bright.
+- Springs and motion that follow the finger; every new choice is a setting with a live preview, declared once.
 
-## How we work (unchanged)
-- No local Android build: every compile check is a CI run. The in-app updater reads GitHub's "latest release".
-- No approvals: I am not watching. When unsure, take the most sensible choice, write it in `DECISIONS.md`, and put
-  anything you need me to answer under "Questions for Med" in the log.
-- Every change in `CHANGELOG.md` (Added / Changed / Removed / Fixed), in plain words.
-- Log every step of the new code paths with `DebugLog` (with timings for step 2), so my next debug log shows them.
-- Write in `TESTING`-style steps what I should try on the phone for each step.
+## How we work
+- A local build works in the cloud container: `./gradlew -q --continue testDebugUnitTest :app:assembleRelease`.
+  CI runs the emulator tests: put `[smoke]` in a commit message to run them, `[release]` to publish. Never push while
+  a release run is going (it cancels it). The 11b library check is flaky on a slow emulator; re-run only the failed
+  job (`gh api -X POST repos/snietsk6205/liquid_launcher/actions/runs/<id>/rerun-failed-jobs`).
+- Signing is set up: the four `SIGNING_*` secrets are in the repo (checked with keytool); CI signs with my Liquid Vault
+  key through key rotation.
+- Measure before and after. The emulator's frame numbers only compare builds with each other, never with the phone.
+- Update `CHANGELOG.md`, `DECISIONS.md`, `docs/OPUS_LOG.md` and `THIRD_PARTY.md` as you go.
 
----
+## The work, in this order
+Each step is a gate: finish it, build, test, note it in the log, then go on. If time runs out, stop between steps.
 
-## Step 1 — Quick fixes in the library (small, do first)
+### 1. Smoothness first (measure, then fix)
+My debug log from 0.18.0 (material LETTERPRESS (PAPER), frost blur 5, 90 Hz):
 
-### 1a. Videos from "+ Photos"
-`MainActivity.kt`, `pickImages` (around line 181) launches `PickMultipleVisualMedia` with `PickVisualMedia.ImageOnly`,
-so the library's "+ Photos" can never pick a video or GIF. Only "+ Files" (`OpenMultipleDocuments`, `image/*`,
-`video/*`) can, which is why I had to go through the gallery.
-- Switch the library's picker to `PickVisualMedia.ImageAndVideo`.
-- Route its results through `controller.importAny()` (as `addFiles()` does), not `data.wallpapers.importUri()`, so a
-  video gets its `VideoSpec`, poster and the re-encode question.
-- Keep `ImageOnly` for the other callers of `pickImage` (Theme Lab stickers, the pill picture, etc.): add a separate
-  callback or a parameter rather than changing all of them.
-- In the grid: a small ▶ badge on `LibraryThumb` when `item.video != null` (and "GIF" for `kind == "animated"`).
-- In the sort/filter card: a "Videos" filter next to the shape filter.
+| Screen | Late frames | Average frame | Notes |
+|---|---|---|---|
+| Home | 30–46 % | 42–65 ms | `sync` 13–19 ms, GPU 9–20 ms, worst 325 ms |
+| Drawer, letter area | 30–37 % | 42–51 ms | input and composing 3.5–6 ms |
+| Drawer | 7–25 % | 32–45 ms | |
+| Search | 5–17 % | 23–36 ms | |
+| Wallpaper switch | | | longest frame 67–156 ms "getting the new picture ready"; 257 ms in the transition once |
+| Sand transition | | 18–23 ms | thinned itself to one grain in four |
 
-### 1b. Importing must not jump to All
-`WallpaperStudio.kt`, `addPhotos()` (≈ line 612) and `addFiles()` (≈ line 628) both set `state.tab = "all"`.
-- Stay on the tab I was on.
-- If that tab is a collection (`col:<id>`), add the imported pictures to it (`data.wallpapers.addToCollection`).
-- If it is Recent or Favourites and the current layout has its own collection (`LayoutsOwnCollection`), add them to
-  the layout's collection; for Favourites, also make them favourites.
-- Notice: "3 pictures added to "test"" (not only a toast for more than one).
+At 90 Hz a frame has 11 ms. `sync` that high usually means textures uploaded every frame (a bitmap redrawn or
+re-created per frame, a layer invalidated, the letterpress/paper material, the frost blur). Find the real causes with
+the frame meter's breakdown and the `FrameCost` labels, fix the biggest ones, and report before/after per screen.
 
-**Gate:** typecheck, CI green, changelog lines written.
+### 2. Restart timer (my point 8)
+A setting to restart the launcher regularly: off (default) / every 6, 12 or 24 h / every night at a time I choose.
+Only while the screen is off and the launcher is not in front, never during a transition or while something is open.
+Nothing must be lost (state is saved), and the redirect's accessibility service must come back by itself: check it
+does on Android 15 and say so in the log. Log each restart ("restart: …").
 
----
+### 3. The Slices picker, done right (my points 1–4)
+What I see now (screenshots):
+- The colour chips (All, Red, Orange, Yellow, Green…) sit at the top, with their names.
+- Tapping the middle wallpaper opens a sheet: Apply to (Home / Lock / Both), Transition (Random, Liquid, Ripple, …),
+  Speed (Fast / Standard / Slow), Apply. The sheet's dark purple text over light blurred glass is hard to read: it
+  fails the 4.5:1 rule.
+- Behind the slices there is a large blurred copy of the wallpaper.
+- The Design lab (Settings › Diagnostics) has sliders for Slice height (55 % of the screen), Collapsed width (64 dp),
+  Open width (70 %), Skew (24 dp), Spacing (0 dp), but the real picker has none.
 
-## Step 2 — The lag going from a video to a picture
+What I want:
+1. **Colour filter at the bottom**, as colour dots only (no "Orange", "Red" names), styled like every other button
+   by the Theme lab (same glass, shape, accent).
+2. **A round settings button at the bottom right** (a round glass button with a gear, like Obsidian's floating
+   button). It opens the picker's controls: everything the Design lab has, plus the strip's position (x and y),
+   curve and wobble, and what the apply sheet had (Home/Lock/Both, transition, speed). These are real settings: they
+   are saved, also shown in Settings › Wallpaper, with a live preview.
+3. **Tap a wallpaper = it changes at once, with a transition.** Which transition comes from a setting (in the gear
+   panel and in Settings): one fixed transition / my own list played in order / my list shuffled / random from all.
+   I pick the list's transitions myself. **Long press = adjust and position it** (the existing Place step: move,
+   zoom), then apply.
+4. **The blur behind the picker is off by default** (a setting, with its strength and dim, if I want it back).
 
-What I see: with a video wallpaper on, picking a still picture freezes the screen for a moment before it changes.
+### 4. Settings for everything (my point 7)
+I told you before: everything must be controllable in Settings, as detailed as WM Keyboard's. Today Settings ›
+Wallpaper › Look has one setting. For each area below, turn every number that the code fixes (sizes, positions, speeds,
+curves, colours, blur, thickness, spacing) into a setting with a live preview, grouped like WM Keyboard's pages. Keep
+the current look as the default.
 
-Likely cause (check it with timings in the log before fixing): `VideoLayer.kt` builds the `ExoPlayer` inside the
-composable (`remember(file) { ExoPlayer.Builder(context).build() }`, ≈ line 146) and releases it in
-`DisposableEffect(player) { onDispose { player.release() } }` on the main thread. `release()` waits for the decoder to
-shut down, at exactly the moment the new picture should appear. The `TextureView` is torn down in the same frame.
+- **Wallpaper picker**: covered in step 3.
+- **Drawer and animations** (my point 6): the drawer's app animations are far too fast: today the whole motion is
+  done by the time the drawer is 94 % open (`drawerArrivalMs`). Make the default slower, and add how much of the swipe
+  the motion takes, the stagger between apps, the curve, and the same for tab changes. Also the grid: columns,
+  spacing, label size and lines.
+- **Icons**: thin line packs (Arcticons) are nearly invisible on my wallpaper: add line thickness (thicken the icon's
+  shape, not just scale it), colour/tint, shadow or outline, and size. Packs whose icons have a background look like
+  hard squares with no way to change them: apply the launcher's icon shape (and corner radius) to icon-pack icons
+  too, with a background plate option (none / shape / glass). Per-app overrides keep working.
+- **Home screen and glass**: clock (size, font weight, colour, position), date line, the event line, the pill, the
+  dock/grid, and the glass (thickness, tint, blur, edge light).
 
-What to do:
-1. **Measure first:** log the time of the pick, of `player.release()` start/end, of the new picture's decode, and of
-   the first frame drawn with it. Also log the switch away from `LiquidVideoWallpaperService` when the video was in
-   "system" mode (the phone's own wallpaper changing can be the slow part; make sure nothing of it runs on the main
-   thread).
-2. **Give the player its own thread:** build it with `setLooper()` on a `HandlerThread` owned by the video layer, so
-   `release()` blocks that thread, not the screen.
-3. **Change the order of the switch:** decode the new picture first → fade it in over the video (use the existing
-   transition in `WallpaperTransitions.kt`) → pause the video → release the player only after the fade ends.
-4. If one player can be kept and re-used (`setMediaItem` on the next video, `stop()` + `clearVideoSurface()` on a
-   still picture), prefer that over build/release each time. Write the choice as a decision.
-5. Same check for GIF / animated WebP (`AnimatedWallpaper`, `AnimatedImageDrawable`): stop it before the swap.
+If one area can't be finished, finish the others and say what is left.
 
-**Gate:** in the log, the time from pick to new picture on screen, before and after. Target: no frame longer than
-~100 ms on my phone; say in the log what you measured if you could (and what I should measure if not).
-
----
-
-## Step 3 — A clearer wallpaper library, Insular out, the Vault in
-
-### What is wrong now (see my screenshot of 0.16.1)
-- One scrolling chip row holds everything: collections, then linked folders, then "+ Collection", "+ Folder", then
-  "Insular's pictures?" (`WallpaperStudio.kt` ≈ lines 1170–1190). My collections "test", "p", "t", "colourize",
-  "blue"… and my folders look the same; I cannot tell which is which, nor which one belongs to the layout I am in.
-- "+ Photos" and "+ Files" take half of the first row of the grid.
-- Island/Insular things I no longer need.
-
-### The new structure
-1. **Row 1, sources (segmented control, same style as the Pictures / Blur and dim / Automatic tabs):**
-   `Library · Folders · Vault`.
-2. **Row 2, the lists of that source:**
-   - Library: Recent, Favourites, All, then my collections (the sort and Select buttons stay at the end).
-   - Folders: my linked phone folders, then "+ Folder".
-   - Vault: the Vault folders I linked, then "+ Vault folder".
-3. **The current layout's set comes first, marked:** whatever the layout uses (a collection, a folder or a Vault
-   folder) is the first chip of its row with a distinct mark (an icon such as a small layout icon, or an outline) and
-   its name, e.g. "test · this layout". The library opens on it when it has pictures (as D202 does today).
-4. **One "+" tile** in the grid instead of two, opening a small menu: *Photos & videos · Files · Link a folder ·
-   Vault folder*. "+ Collection" moves into that menu too, or into the collections row's end.
-5. **Hold a chip** (collection, folder or Vault folder) → its menu, which now always has "Use for the layout
-   "<name>"" (and "Stop using for this layout").
-
-### A layout's wallpaper source
-- A layout can take its pictures from **one source**: a collection, a phone folder, or a Vault folder. Today
-  `Layout` has both `collection` and `folders` (`core/data/.../Layouts.kt` ≈ lines 33–35); fold them into one clear
-  "source" (keep reading the old fields for my existing layouts: migrate, never lose them).
-- Automatic changes (the Automatic tab) for that layout rotate through its source.
-- The same choice is in Settings › Wallpaper and layouts, on the layout's page: "Wallpapers from: …".
-
-### Vault folders
-- Today, without any API: the Vault's providers already show "Liquid Vault" places in Android's file picker. "+ Vault
-  folder" opens the folder picker (`OpenDocumentTree`) and links the folder with a flag `vault = true` (in place of
-  `island`). Take the persistable permission as linked folders do now.
-- When the Vault is paused or locked, its folders cannot be read: show the saved copies (D206) as today, and a short
-  line "Vault paused" on the chip instead of "(Island)".
-- Leave a clear seam for Vault Phase 5 (signature-permission API: list Vault folders and read them without the
-  picker); do not build the API in this session. Write in the log what the launcher will need from it.
-
-### Remove Island / Insular
-Remove: `IslandEditor.kt`, the "Island and Insular" entries in `SettingsMap.kt` (≈ lines 272, 370), the
-"<app>'s pictures?" chip and the Island help dialog in `WallpaperStudio.kt` (≈ lines 1085, 1188), the "(Island)"
-labels, Island mentions in `LauncherSettings.kt` keywords, and `IslandProfile.kt` if nothing else needs it.
-Keep `ProfileUris.kt` (work-profile URIs) if the Vault's folders need it; rename "island" to "work profile" /
-"vault" in code where it stays. My existing linked folders marked `island` must keep working (become `vault`).
-
-**Gate:** typecheck, CI green, changelog, and the TESTING steps: my layouts keep their wallpapers and collections
-after the update; linking a Vault folder works; giving a layout a Vault folder works; pausing the Vault falls back
-to the saved copies.
-
----
-
-## Step 4 — The keyboard pictures in my gallery
-
-What I see: every wallpaper change puts `keyboard-wallpaper-1.jpg` / `-2.jpg` in my gallery.
-
-Why (D180, `feature/settings/.../KeyboardWallpaper.kt`): the picture is written through MediaStore to
-**Pictures/Liquid Launcher**, because WM Keyboard reads its theme background from a file path and on Android 13+ it
-may only read pictures MediaStore has indexed as images. Gallery apps read the same index.
-
-### 4a. Now (in this release)
-- A setting under Settings › Keyboard: **"Where the keyboard's pictures go"**: `Pictures/Liquid Launcher` (as now,
-  shown in galleries) / `Hidden from galleries` (same folder with a `.nomedia` file) / `Another folder…` (a sub-folder
-  name of Pictures I type).
-- **Test before trusting `.nomedia`:** on some Android versions it also hides the files from apps holding "Photos"
-  (WM Keyboard). After writing, keep the existing check (`actual` path vs `path(slot)`) and add one: ask WM Keyboard
-  for its answer to SET_THEME, and if it could not load the background, log it, tell me in a notice, and fall back to
-  the visible folder. Write the result on my phone as a question for me to check in the TESTING steps.
-- Moving folders: delete the old pictures (the launcher's own MediaStore rows) so no copies stay behind.
-
-### 4b. Later (write the plan, do not build)
-- **By URI instead of path:** the theme file already carries the key textures inside it; only the background is a
-  path. If WM Keyboard's SET_THEME could take a `content://` URI with a read grant (`FileProvider` +
-  `FLAG_GRANT_READ_URI_PERMISSION`, or `grantUriPermission` to `WmKeyboard.PACKAGE`), the picture could stay in the
-  launcher's private files: nothing in Pictures, and WM Keyboard no longer needs "Photos". Write what WM Keyboard
-  would need to accept, as a short spec in `docs/` (I may change WM Keyboard or ask for it).
-- **Through the Vault (Phase 5):** a private folder the Vault shares only with WM Keyboard. Note it as an option
-  in the log; it depends on 4b's answer too.
-
-**Gate:** typecheck, CI green, changelog, TESTING steps (change the wallpaper three times with each choice; check the
-gallery and the keyboard each time).
-
----
+## Not in this session
+- The minimal Study sheet: a separate session.
+- Settings depth for search, folders, widgets and the calendar: list what they would need in the report, for later.
 
 ## At the end
-- Release 0.17.0 if all four steps are done; otherwise release what is done, as 0.16.2 if only steps 1–2.
-- Update `docs/FABLE_LOG.md` (or `OPUS_LOG.md`, whichever you are) with: what was done, what was not and why,
-  timings from step 2, and "Questions for Med".
-- Update this file's top with a short status line, like the earlier briefs.
+Release **0.19.0** (`[release]` commit, all checks green), send me the APK, and write a report:
+- dropped frames per screen, before (the table above) and after, on the emulator, with what I should measure on the
+  phone;
+- APK size change;
+- every setting added (key, default, where it is);
+- what was not done and why, and the questions for me.
