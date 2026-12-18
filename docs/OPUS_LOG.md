@@ -1006,3 +1006,59 @@ Not verified here: how anything looks or moves (no KVM, no phone). CI's emulator
 
 ### Exact next step
 Med's report on 0.18.0 (install over the public-key build once: from then on only private-key builds update it), then the minimal Study sheet.
+
+## Entry 25: 0.19.0: smoothness, restart timer, Slices picker redone, settings for everything (2026-12-18)
+
+**Asked by Med:** from 0.18.0 to 0.19.0 in one version with a report, in four gates: (1) smoothness, measured before
+and after; (2) a restart timer that never loses anything and brings the redirect back by itself; (3) the Slices picker:
+colour dots at the bottom, a round glass gear with every Design-lab number as a real setting, tap = changes at once
+with a transition from a mode, long press = Place; no blur by default; (4) "settings for everything", the current
+look as the default. His answers: close, then play; small round buttons; follow, then finish; slight changes OK.
+
+| Point | State |
+|---|---|
+| 1. Smoothness: frame bench (D230), uploads ahead and colours off the main thread (D231), no live blur in the picker (D230) | Done; numbers below |
+| 2. Restart timer (D232) | Done; checked on the emulator, see "Restart" below |
+| 3. Slices picker (D233) | Done |
+| 4a. Drawer and tab timing: share of the swipe, finish length, stagger, curve (D234) | Done, live in the Animations tiles |
+| 4b. Drawer grid: label size, lines, row gap; home label lines (D235) | Done |
+| 4c. Icons: thickness, tint, shadow/outline, shape and corner on pack icons, plate (D236) | Done (pack icons and per-app picks from packs) |
+| 4d. Home clock, date line, event line | Already settings: each clock widget's own studio (size, weight, font, colour, alignment, date and its format, fill, plate); the event line under the clock is Study › Clock line. Not duplicated |
+| 4e. Pill, dock, glass | Already settings (pill: 28 keys; glass: 24 keys incl. thickness, tint, edge light; dock: 4). Not added: dock icon size and height (they follow the home grid) |
+| THIRD_PARTY.md | Nothing new ported in 0.19.0 (the slices strip is the 0.18.0 skwd-wall port, extended; IconFinish, RestartPlan, RestartTimer are the launcher's own) |
+| Unit tests, release build | Pass; APK 8,156,689 bytes locally (0.18.0: 8,091,125; +65.5 kB) |
+| Emulator test | Run 175: all parts green, plus the restart check on Android 15 |
+
+### Frames (frame bench, Med's keyboard theme: Letterpress paper, frost blur 9; emulator, software drawing)
+The emulator draws on the CPU, so every frame is "late"; only the averages compare, and only build with build.
+
+| Step | Before (run 173) | After (run 175) |
+|---|---|---|
+| Drawer open and close | 24 frames, 435 ms average, sync 113, worst 687 ms | 25 frames, 441 ms, sync 106, worst 747 ms (no change) |
+| Search | 14 frames, 420 ms, sync 109, worst 653 ms | 15 frames, 373 ms, sync 86, worst 585 ms (−11 %) |
+| Slices picker (open, spin, close) | 36 frames, 432 ms, GPU 79, sync 79, worst 717 ms | 45 frames, 288 ms, GPU 67, sync 42, worst 439 ms (−33 %) |
+| Wallpaper switch (bench) | 27 frames, 498 ms, sync 124, worst 692 ms | 28 frames, 469 ms, sync 114, worst 650 ms (−6 %) |
+| Wallpaper switch from the strip (video wallpaper) | longest frame 533 ms, "getting the new picture ready" | 599 ms (no change: a video's first frame) |
+
+The home menu step drew fewer than ten frames on the emulator in both runs, so it has no line. What the GPU-upload
+work (D231) changes cannot show on a software emulator: it is for the phone.
+
+What Med should measure on the phone (Settings › Diagnostics › Frame bench, then the Frames lines in the debug log,
+same theme, 90 Hz): the drawer's letter area (0.18.0: 30–37 % late, input 3.5–6 ms), Home (30–46 %, now split into
+"Slices picker", "wallpaper strip", "wallpaper transition", "drawer, opening or closing" and "search, opening or
+closing"), and a wallpaper switch's longest frame (0.18.0: 67–156 ms getting the picture ready).
+
+### Restart
+Run 175, Restart now on the API 34 emulator: back 1.6 s later; on the API 35 (Android 15) emulator, job "Restart
+check on Android 15": back 1.3 s later. On both, the redirect's accessibility service was connected when the launcher
+started again (logged "connected by itself 0.0 s after the start": the system binds it as the process starts) and an
+app → home press was redirected afterwards. Not checked: MagicOS on the phone, and the timed path (screen off, another
+app in front) beyond the unit tests of `RestartPlan`; Med's log will show the first real one ("restart: …").
+
+### Not done
+- Search, folders, widgets and calendar settings depth (not this session); what they would need is in the report.
+- Dock icon size and height of their own (the dock follows the home grid's).
+- The Slices gear panel's sliders cover the picker only; the Design lab (Settings › Lab) keeps its own trial sliders.
+
+### Exact next step
+Med's report on 0.19.0 from the phone (frame bench lines, the first timed restart line), then the minimal Study sheet.
