@@ -1425,6 +1425,100 @@ class HomeController(
         }
     }
 
+    /** 0.19.0 (D230): the Slices picker turns this many slices on (the frame bench's spin), then sets it back to 0. */
+    var slicesBenchSpin by mutableIntStateOf(0)
+
+    /**
+     * 0.19.0 (D230), Settings › Diagnostics › Frame bench: the screens of Med's smoothness table played one after the
+     * other, each a "Frames:" line of its own ("bench: drawer", "bench: Slices picker", …), so two builds can be compared
+     * on the same phone (or the same emulator) step by step. [medTheme] (the emulator test only) first makes Med's own
+     * keyboard theme (Letterpress, frost) the theme, so the emulator draws what his phone draws. The wallpaper switch
+     * goes to another picture of the library and back, so the wallpaper ends as it started.
+     */
+    fun runFrameBench(medTheme: Boolean = false) {
+        if (speedChecking) return
+        speedChecking = true
+        scope.launch {
+            notice(dev.liquid.launcher.core.common.NoticeKind.Info, "Frame bench: about a minute", "Leave the screen alone; the numbers go to the debug log")
+            DebugLog.event("Frames", "frame bench: started")
+            try {
+                if (medTheme) {
+                    val doc = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.liquid.launcher.core.data.ThemeStore.backup(context) }
+                    if (doc != null) {
+                        dev.liquid.launcher.core.data.ThemeStore.save(data.settings, doc)
+                        DebugLog.event("Frames", "frame bench: Med's keyboard theme applied")
+                    }
+                }
+                kotlinx.coroutines.delay(2500)
+                closeAll(immediately = true)
+                kotlinx.coroutines.delay(600)
+                suspend fun step(what: String, block: suspend () -> Unit) {
+                    FrameCost.check = "bench: $what"
+                    try {
+                        block()
+                    } finally {
+                        FrameCost.check = null
+                    }
+                    kotlinx.coroutines.delay(300)
+                }
+                repeat(2) {
+                    step("drawer") {
+                        openDrawer()
+                        kotlinx.coroutines.delay(1200)
+                        closeDrawer()
+                        kotlinx.coroutines.delay(1000)
+                    }
+                }
+                step("search") {
+                    openSearch()
+                    kotlinx.coroutines.delay(1200)
+                    closeSearch()
+                    kotlinx.coroutines.delay(1000)
+                }
+                step("home menu") {
+                    homeMenu = true
+                    kotlinx.coroutines.delay(900)
+                    homeMenu = false
+                    kotlinx.coroutines.delay(700)
+                }
+                step("Slices picker") {
+                    wallpaperSlices = true
+                    kotlinx.coroutines.delay(1500)
+                    slicesBenchSpin = 6
+                    kotlinx.coroutines.delay(1800)
+                    slicesBenchSpin = -6
+                    kotlinx.coroutines.delay(1800)
+                    wallpaperSlices = false
+                    kotlinx.coroutines.delay(900)
+                }
+                val library = data.wallpapers.get()
+                val stills = dev.liquid.launcher.core.data.WallpaperLibraryOps.all(library).filter { it.video == null }
+                val before = library.current?.let { data.wallpapers.find(it) }?.takeIf { it.video == null }
+                val other = stills.firstOrNull { it.id != before?.id }
+                if (other != null) {
+                    step("wallpaper switch") {
+                        applyWallpaper(WallpaperPick.Library(other), style = "liquid")
+                        kotlinx.coroutines.delay(200)
+                        transitionJob?.join()
+                        kotlinx.coroutines.delay(600)
+                        applyWallpaper(WallpaperPick.Library(before ?: other), style = "sand")
+                        kotlinx.coroutines.delay(200)
+                        transitionJob?.join()
+                        kotlinx.coroutines.delay(600)
+                    }
+                } else {
+                    DebugLog.event("Frames", "frame bench: no wallpaper switch (fewer than two pictures in the library)")
+                }
+                DebugLog.event("Frames", "frame bench: done")
+                notice(dev.liquid.launcher.core.common.NoticeKind.Info, "Frame bench done", "Send the debug log (Settings → Diagnostics → Debug log)")
+            } finally {
+                FrameCost.check = null
+                slicesBenchSpin = 0
+                speedChecking = false
+            }
+        }
+    }
+
     /** Where the finger has put search, ahead of [search] (see [dragPosition]). */
     private var searchDragPosition: Float? = null
 

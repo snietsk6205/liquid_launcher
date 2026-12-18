@@ -505,6 +505,9 @@ private fun HomeScreenBody(
                 }
                 // 0.11.2: Settings → Diagnostics → Speed check.
                 "speedCheck" -> controller.runSpeedCheck()
+                // 0.19.0 (D230): Settings → Diagnostics → Frame bench; the emulator test asks for Med's theme first.
+                "frameBench" -> controller.runFrameBench()
+                "frameBenchMedTheme" -> controller.runFrameBench(medTheme = true)
                 // 0.16.0: pictures shared to "Set as Liquid wallpaper": into the library, then the wallpaper screen.
                 "sharedPictures" -> returnState.sharedPictures?.let { uris ->
                     returnState.sharedPictures = null
@@ -1407,6 +1410,10 @@ fun wallpaperIsLight(context: Context): Boolean = dev.liquid.launcher.core.data.
  * the drawer's and search's springs never recompose anything for it.
  */
 internal fun openScreenName(c: HomeController): String = when {
+    // 0.19.0 (D230): these were counted as "home" until now (Med's 0.18.0 log: home 30–46 % late while he used the picker).
+    c.transitionShot != null -> "wallpaper transition"
+    c.wallpaperSlices -> "Slices picker"
+    c.wallpaperStrip -> "wallpaper strip"
     c.wallpaperStudio -> "wallpaper screen"
     c.clockStudio != null -> "clock gallery"
     // 0.16.0: the calendar from its first frame to its last, so its growing and shrinking count as the calendar's.
@@ -1416,6 +1423,9 @@ internal fun openScreenName(c: HomeController): String = when {
     c.openFolder != null -> "folder"
     c.searchOpen || c.search.value > 0.5f -> "search"
     c.drawer.value > 0.5f -> "drawer"
+    // 0.19.0: a drawer or search on its way (under half open) is its own line, not the home screen's.
+    c.drawer.value > 0.02f -> "drawer, opening or closing"
+    c.search.value > 0.02f -> "search, opening or closing"
     c.editMode -> "editing"
     c.homeMenu -> "home menu"
     else -> "home"

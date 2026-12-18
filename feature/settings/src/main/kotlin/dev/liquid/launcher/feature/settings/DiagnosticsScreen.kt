@@ -71,6 +71,17 @@ internal fun DiagnosticsScreen(store: SettingsStore, open: (Screen) -> Unit, onB
             )
             Button(onClick = { openOnHome(context, "speedCheck") }, modifier = Modifier.padding(top = 10.dp)) { Text("Run the speed check") }
         }
+        // 0.19.0 (D230): the screens of the smoothness table, one line each, to compare two versions.
+        InfoCard {
+            Text("Frame bench", style = MaterialTheme.typography.titleMedium)
+            BodyText(
+                "Plays the drawer, search, the home menu, the Slices picker and a wallpaper switch (to another picture of " +
+                    "your library and back) with everything as you set it. Each screen is one line in the debug log (\"bench: " +
+                    "drawer\"…), so two versions can be compared on this phone. About half a minute: leave the screen alone.",
+                Modifier.padding(top = 4.dp),
+            )
+            Button(onClick = { openOnHome(context, "frameBench") }, modifier = Modifier.padding(top = 10.dp)) { Text("Run the frame bench") }
+        }
 
         items.forEach { item ->
             Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {

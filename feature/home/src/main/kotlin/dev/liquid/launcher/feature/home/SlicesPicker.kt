@@ -171,6 +171,10 @@ internal fun SlicesPicker(glass: GlassConfig, lightBackground: Boolean, backdrop
                 }
             }
     }
+    // 0.19.0 (D230): the frame bench turns the strip by a few slices.
+    LaunchedEffect(controller.slicesBenchSpin) {
+        if (controller.slicesBenchSpin != 0 && n > 0) camera.target = camera.x + controller.slicesBenchSpin
+    }
     val entrance = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         DebugLog.event("Wallpaper", "Slices picker: ${all.size} pictures (${folderPicks.size} from folders)")

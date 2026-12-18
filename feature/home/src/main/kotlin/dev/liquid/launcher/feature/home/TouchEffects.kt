@@ -640,6 +640,8 @@ object FrameCost {
             theme.material?.takeIf { !it.plain }?.let { parts += "material ${it.kind}" + if (it.texture != "NONE") " (${it.texture})" else "" }
             theme.board?.takeIf { it.image != null }?.let { parts += "sheet picture (blur ${it.imageBlurDp.toInt()} dp)" }
             if (theme.frost.enabled) parts += "frost blur %.0f".format(theme.frost.blurDp)
+            // 0.19.0: a theme animation redraws every themed surface on every frame.
+            if (theme.animation != "NONE") parts += "theme animation ${theme.animation.lowercase()}"
         }
         base = parts.joinToString("; ")
     }

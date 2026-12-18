@@ -10,7 +10,8 @@
 #   redirect  1 to 7b (redirect, recents, screen off, Settings, glass benchmark), 14c letter index, 12b another app's
 #             widget and the updates screen, 15 and 16 (shaders)
 #   drawer    8b What's new, the drawer, 9c thirty tags, 9d picking (uses 9c's tags), search, the home menu, the
-#             wallpaper screen, edit mode, the Today panel on a fresh install; 11b the wallpaper library (0.16.0)
+#             wallpaper screen, edit mode, the Today panel on a fresh install; 11b the wallpaper library (0.16.0);
+#             19 the frame bench with Med's theme (0.19.0)
 #   study     14b to 14g (each uses the test calendar 14b makes), 14h the board camera, 18 the calendar from the
 #             clock's date (0.16.0; shows 14b's events), 17 speed check (its study hub step needs the study companion
 #             14b switches on)
@@ -18,9 +19,9 @@ set -u
 
 PART=${1:-all}
 case "$PART" in
-  all)      BLOCKS="redirect settings drawer library study calendar index widget shaders speed" ;;
+  all)      BLOCKS="redirect settings drawer library bench study calendar index widget shaders speed" ;;
   redirect) BLOCKS="redirect settings index widget shaders" ;;
-  drawer)   BLOCKS="drawer library" ;;
+  drawer)   BLOCKS="drawer library bench" ;;
   study)    BLOCKS="study calendar speed" ;;
   *) echo "smoke.sh: unknown part '$PART' (all, redirect, drawer or study)"; exit 2 ;;
 esac
@@ -1373,6 +1374,9 @@ if AREAS=$(python3 ci/find_text.py "$OUT/14c-areas.xml" "Letter areas" exact bou
   if [ "$(grep -c "letter area: swiped from" "$LOG" || true)" -gt "$AREA_LINES" ]; then
     pass "a swipe from a letter area drives the letters"
     grep "letter area: swiped from" "$LOG" | tail -1 | sed 's/^/        /'
+    # 0.19.0 (D230): what the swipe cost, to compare two builds (the emulator's numbers, never the phone's).
+    sleep 1
+    grep "Frames:.*letter area" "$LOG" | tail -1 | sed 's/^.*Frames: /        FRAMES /'
   else
     fail "a swipe from a letter area drives the letters"
   fi
@@ -1968,6 +1972,31 @@ else
   fail "the real glass shader compiles"
   grep -E "liquid glass shader" "$LOG" | tail -4
 fi
+}
+
+blk_bench() {
+clear_anr
+# 0.19.0 (D230): the frame bench (Settings → Diagnostics → Frame bench) with Med's keyboard theme (Letterpress, frost):
+# the drawer, search, the home menu, the Slices picker and a wallpaper switch, each a "Frames: … bench: <step>" line.
+# The emulator draws in software: these numbers only compare two builds with each other (before and after a change),
+# never with the phone. Run last in the drawer part, after 11b has filled the library.
+section "19. Frame bench (Med's theme)"
+adb shell input keyevent KEYCODE_HOME
+sleep 1.5
+BENCH_DONE=$(grep -c "frame bench: done" "$LOG" || true)
+adb shell am start -n "$HOME_ACTIVITY" --es dev.liquid.launcher.OPEN frameBenchMedTheme >/dev/null
+bench_done() { [ "$(grep -c "frame bench: done" "$LOG" || true)" -gt "$BENCH_DONE" ]; }
+wait_until 150 bench_done || true
+if bench_done; then
+  pass "the frame bench runs to its end"
+else
+  fail "the frame bench runs to its end"
+  grep "frame bench" "$LOG" | tail -4 | sed 's/^/        /'
+fi
+echo "      FRAME BENCH (compare with another build's run, never with the phone):"
+grep -E "Frames:.*(bench: |Wallpaper switch)|Wallpaper switch \(" "$LOG" | sed 's/^.*Frames: /        /; s/^.*Wallpaper: /        /' | tail -12
+adb shell input keyevent KEYCODE_HOME
+sleep 1
 }
 
 blk_speed() {
