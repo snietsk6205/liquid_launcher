@@ -3327,7 +3327,7 @@ object LauncherSettings {
         section = "layouts", keywords = "layouts auto save keep changes",
     )
 
-    // ---- 0.19.0 (D233): the Slices picker, every number a setting (the Design lab's sliders and more) ----
+    // ---- 0.19.0 (D233): the Slices picker, every number a setting ----
 
     val SlicesHeight = IntSetting(
         key = "slices.height", default = 55, min = 30, max = 80, step = 1, unit = "%",
@@ -3383,11 +3383,6 @@ object LauncherSettings {
         key = "slices.dim", default = 45, min = 0, max = 90, step = 5, unit = "%",
         title = "Dim behind the slices", summary = "Darkens what is behind, so the slices and the buttons stand out",
         section = "slices", keywords = "slices picker dim dark background veil",
-    )
-    val SlicesDots = BoolSetting(
-        key = "slices.dots", default = true,
-        title = "Colour dots", summary = "At the bottom: one dot per main colour of your pictures, to show only those",
-        section = "slices", keywords = "slices picker colour color filter dots",
     )
     val SlicesApplyTo = ChoiceSetting(
         key = "slices.applyTo", default = "auto",
@@ -3604,7 +3599,7 @@ object LauncherSettings {
     ) + GlassDefault.settings + glassSurfaces.flatMap { it.settings } + listOf(
         LogEnabled, LogVerbosity, LogSize, RestartEvery, RestartNightAt,
         SlicesHeight, SlicesCollapsed, SlicesOpen, SlicesSkew, SlicesSpacing, SlicesX, SlicesY, SlicesCurve, SlicesWobble,
-        SlicesBlur, SlicesDim, SlicesDots, SlicesApplyTo, SlicesTransitionMode, SlicesTransition, SlicesTransitionList, SlicesListAt, SlicesSpeed,
+        SlicesBlur, SlicesDim, SlicesApplyTo, SlicesTransitionMode, SlicesTransition, SlicesTransitionList, SlicesListAt, SlicesSpeed,
         RecentlyChanged, LastSystemLauncherVersion, LastSystemLauncher, DetectorVerified,
         StatsKey, StatsHomeSeen, StatsHomeUnseen, StatsRecentsSeen, StatsRecentsUnseen, StatsInterrupted, StatsFallbacks, StatsReopened, SetupAppLaunchDone, SetupEmptyHomeDone, SetupMacrosDone,
     )

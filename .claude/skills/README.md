@@ -4,6 +4,7 @@
 |---|---|
 | `liquid-android/` | Any Android app: Liquid Launcher's design (liquid glass, wallpaper colours, WM Keyboard-style settings), motion, smoothness rules, settings system, diagnostics, documents and habits, plus a ready Compose kit module (`assets/kit/`). |
 | `github-fast-ci/` | Any repo on GitHub: fast Actions (caches, markers, emulator snapshots, parallel parts), releases from CHANGELOG.md, reading a failed run quickly. Templates for Android, Node/web and Python. |
+| `release/` | Publishing a Liquid Launcher release. Only you can start it, with `/release`. |
 
 Claude Code loads skills in this folder automatically in this repo. To use them elsewhere:
 

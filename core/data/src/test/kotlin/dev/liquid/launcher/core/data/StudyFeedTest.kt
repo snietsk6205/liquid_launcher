@@ -40,26 +40,6 @@ class StudyFeedTest {
     }
 
     @Test
-    fun absenceTubes() {
-        val levels = AbsenceMeter.levels(
-            FeedAbsences(
-                limit = 0.20,
-                modules = listOf(
-                    FeedModule("A", absent = 1, total = 20), // 5 % of 20 % → 0.25
-                    FeedModule("B", absent = 2, total = 15), // 13 % → 0.67
-                    FeedModule("C", absent = 4, total = 20), // 20 % → 1.0
-                    FeedModule("D", absent = 3, total = null),
-                ),
-            )
-        )
-        assertEquals(listOf("green", "amber", "red", "unknown"), levels.map { it.band })
-        assertEquals(0.25, levels[0].fill!!, 1e-9)
-        assertEquals(1.0, levels[2].fill!!, 1e-9)
-        assertNull(levels[3].fill)
-        assertEquals(3, levels[3].absent)
-    }
-
-    @Test
     fun theAverageWaitsForEveryCoefficient() {
         assertNull(Grades.average(listOf(FeedGrade("Stat Des", "DS", mark = null, coef = null))))
         assertNull(Grades.average(listOf(FeedGrade("A", mark = 12.0, coef = 2.0), FeedGrade("B", mark = 15.0, coef = null))))

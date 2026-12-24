@@ -534,23 +534,6 @@ else
 fi
 
 clear_anr
-section "7a. Design lab (0.18.0): each tab draws and stays up"
-for tab in slices parts; do
-  adb shell am start --activity-clear-task -n "$SETTINGS_ACTIVITY" --es screen "designLab:$tab" >/dev/null
-  if wait_top "SettingsActivity" 8; then pass "design lab '$tab' opens"; else fail "design lab '$tab' opens"; fi
-  # The sheet rises and the strip rolls in: give the springs and the shaders time, then look.
-  sleep 4
-  clear_anr
-  adb exec-out screencap -p > "$OUT/04-designlab-$tab.png" 2>/dev/null || true
-  # The emulator draws in software: the glass's first frames can take seconds there (run 166: 3 to 5 s). A second look.
-  sleep 8
-  clear_anr
-  adb exec-out screencap -p > "$OUT/04-designlab-$tab-12s.png" 2>/dev/null || true
-  if wait_top "SettingsActivity" 3; then pass "design lab '$tab' still up after 12 s"; else fail "design lab '$tab' still up after 12 s"; fi
-done
-grep -E "Lab|Liquid" "$LOG" | tail -8 | sed 's/^/        /'
-
-clear_anr
 section "7b. Glass benchmark runs through all three quality tiers"
 adb shell am start --activity-clear-task -n "$SETTINGS_ACTIVITY" --es screen glass >/dev/null
 wait_top "SettingsActivity" 8 || fail "glass benchmark opens"
@@ -840,6 +823,23 @@ if tap_text 11-menu "Wallpaper" exact; then
   if on_screen 11-strip "Library and more" exact && on_screen 11-strip "Shuffle" exact; then pass "home menu opens the wallpaper picker"; else fail "home menu opens the wallpaper picker"; fi
   # 0.18.0 (Phase 4): the picker is Slices by default.
   if grep -q "Slices picker:" "$LOG"; then pass "the picker is Slices: $(grep -o 'Slices picker: [^)]*)' "$LOG" | tail -1)"; else fail "the home menu's Wallpaper opens the Slices picker"; fi
+  # 0.20.0 (D237): the bar's Recent and Filter. The library is empty here, so Recent has nothing to show and says so.
+  if tap_text 11-strip "Recent pictures" exact; then
+    wait_screen 11-recent "Recent, showing; tap for all pictures" 6 exact || true
+    if on_screen 11-recent "Recent, showing; tap for all pictures" exact && on_screen 11-recent "Show all pictures" exact; then pass "the picker's Recent shows the used pictures, or a way back"; else fail "the picker's Recent shows the used pictures, or a way back"; fi
+    tap_text 11-recent "Recent, showing; tap for all pictures" exact || true
+    wait_screen 11-strip "Recent pictures" 6 exact || true
+  else
+    fail "the picker's bar has Recent"
+  fi
+  if tap_text 11-strip "Filter by kind or colour" exact; then
+    wait_screen 11-filter "Show" 6 exact || true
+    if on_screen 11-filter "Show" exact && on_screen 11-filter "All, 0" exact; then pass "the picker's Filter opens its panel"; else fail "the picker's Filter opens its panel"; fi
+    tap_text 11-filter "Filter by kind or colour" exact || true
+    wait_gone 11-strip "All, 0" 6 exact || true
+  else
+    fail "the picker's bar has Filter"
+  fi
   if tap_text 11-strip "Library and more" exact; then
     wait_screen 11-wallpaper "Recent" 6 exact || true
     peek 11-wallpaper

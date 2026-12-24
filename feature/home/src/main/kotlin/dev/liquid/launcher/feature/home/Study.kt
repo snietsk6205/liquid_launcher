@@ -2,35 +2,15 @@ package dev.liquid.launcher.feature.home
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.input.pointer.util.addPointerInputChange
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.Constraints
 import dev.liquid.launcher.core.data.StudyShift
 import dev.liquid.launcher.core.data.DayLine
-import kotlin.math.roundToInt
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,28 +21,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -394,230 +368,6 @@ internal fun TodayWidget(controller: HomeController, surface: StudySurface) {
                 }
                 if (rows.size > room) Text("+ ${rows.size - room} more", style = label(color, 11, alpha = 0.6f))
             }
-        }
-    }
-}
-
-/** How the Today panel shows blocks and tomorrow (Settings → Study companion, 0.6.4). */
-internal data class TodayPrefs(val cards: String, val buttonsEnd: Boolean, val tomorrow: String)
-
-/** A thin glass rim for the panes inside the Today panel, as bright as the buttons' edge light. */
-@Composable
-private fun paneRim(color: Color): Modifier {
-    val rim = LocalControls.current?.look?.rim ?: 0.7f
-    if (rim < 0.01f) return Modifier
-    val edge = Brush.linearGradient(
-        0f to Color.White.copy(alpha = 0.45f * rim),
-        0.5f to Color.White.copy(alpha = 0.05f * rim),
-        1f to Color.White.copy(alpha = 0.22f * rim),
-    )
-    return Modifier.border(BorderStroke(0.8.dp, edge), RoundedCornerShape(20.dp))
-}
-
-/**
- * One block of today: a tap on the title opens or closes it ([TodayPrefs.cards]). Open, it shows
- * every task and the notes in full; the buttons line up on [TodayPrefs.buttonsEnd]'s side with
- * the main one nearest that edge.
- */
-@Composable
-internal fun BlockCard(
-    block: StudyEvent, now: Long, prefs: TodayPrefs, focus: dev.liquid.launcher.core.data.StudyFocus?, color: Color, controller: HomeController,
-    startOpen: Boolean = false,
-    /** W7: in the collapsed hub, the buttons come right after the steps and the notes are cut to two lines. */
-    brief: Boolean = false,
-) {
-    val running = now >= block.begin && now < block.end
-    val done = block.status != StudyStatus.Open
-    val accent = eventColor(block)
-    val notes = block.notes
-    val canOpen = prefs.cards != "full"
-    // 0.10.2: a block opens as "Blocks in Today" says; the block running now is no longer forced open.
-    var open by remember(block.key, prefs.cards, startOpen) { mutableStateOf(startOpen || prefs.cards == "full") }
-    val showBody = open || prefs.cards == "preview"
-    val shape = RoundedCornerShape(20.dp)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .clip(shape)
-            .background(color.copy(alpha = if (running) 0.14f else 0.06f))
-            .then(paneRim(color))
-            .animateContentSize(spring(dampingRatio = 0.85f, stiffness = MotionScale.stiffness(520f)))
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .then(if (canOpen) Modifier.clickable(interactionSource = null, indication = null) { open = !open } else Modifier),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(9.dp).clip(CircleShape).background(accent))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                block.title.text, modifier = Modifier.weight(1f),
-                style = label(color, 14, FontWeight.SemiBold, alpha = if (done) 0.6f else 1f, struck = block.status == StudyStatus.Skipped),
-                maxLines = if (open) 4 else 2, overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                when {
-                    block.status == StudyStatus.Done -> "✓"
-                    block.status == StudyStatus.Skipped -> "skipped"
-                    running -> minutes(block.end - now) + " left"
-                    else -> ""
-                },
-                style = label(color, 12, FontWeight.Medium),
-            )
-            if (canOpen) {
-                val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
-                Spacer(Modifier.width(4.dp))
-                LauncherIcon(LauncherIcons.ArrowDown, contentDescription = if (open) "Close" else "Open", tint = color.copy(alpha = 0.7f), size = 18.dp, modifier = Modifier.graphicsLayer { rotationZ = turn })
-            }
-        }
-        val tasks = block.tasks
-        val doneTasks = tasks.count { it.done }
-        Text(
-            "${time(block.begin)} – ${time(block.end)}" + if (tasks.isNotEmpty()) " · $doneTasks/${tasks.size} steps" else "",
-            style = label(color, 11, alpha = 0.7f), modifier = Modifier.padding(start = 17.dp),
-        )
-        if (running && !done) {
-            val gone = ((now - block.begin).toFloat() / (block.end - block.begin).coerceAtLeast(1)).coerceIn(0f, 1f)
-            Box(Modifier.padding(start = 17.dp, top = 4.dp, bottom = 2.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.16f))) {
-                Box(Modifier.fillMaxWidth(gone).height(3.dp).clip(RoundedCornerShape(50)).background(accent))
-            }
-        }
-        if (showBody) {
-            tasks.forEach { task ->
-                TaskRow(task.text, task.done, color, true) { controller.studyTick(block, task.index, !task.done) }
-            }
-            val notesText: @Composable () -> Unit = {
-                if (notes.isNotBlank()) {
-                    Text(
-                        notes, style = label(color, 12, alpha = 0.78f),
-                        maxLines = if (brief) 2 else if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .padding(top = 3.dp)
-                            .then(if (canOpen) Modifier.clickable(interactionSource = null, indication = null) { open = !open } else Modifier),
-                    )
-                }
-            }
-            if (!brief) notesText()
-            val buttons = ArrayList<@Composable () -> Unit>()
-            if (block.status == StudyStatus.Open) {
-                buttons += { ActionChip("Done", color, filled = running, accent = accent) { controller.studyStatus(block, StudyStatus.Done) } }
-                buttons += { ActionChip("Skip", color) { controller.studyStatus(block, StudyStatus.Skipped) } }
-            } else {
-                buttons += { ActionChip("Undo", color) { controller.studyStatus(block, StudyStatus.Open) } }
-            }
-            if ((running && block.status == StudyStatus.Open) || focus?.eventKey == block.key) {
-                val focusing = focus?.eventKey == block.key
-                buttons += {
-                    ActionChip(if (focusing) "Stop focus · " + minutes(now - (focus?.startedAt ?: now)) else "Focus", color, filled = focusing, accent = accent) { controller.studyFocus(block) }
-                }
-            }
-            block.link?.let { link -> buttons += { ActionChip("Open link", color, icon = LauncherIcons.Web) { controller.openStudyLink(link) } } }
-            // C3: a block that ended without being done: ask Claude where to put it, pre-filled.
-            if (block.status != StudyStatus.Done && block.end <= now) {
-                buttons += {
-                    ActionChip("Reschedule", color, icon = LauncherIcons.Sparkle) {
-                        controller.askTemplate(
-                            "I could not do this block today. Suggest where to fit it in the next days without touching fixed dates, " +
-                                "and say what to drop if the week is full.",
-                            block,
-                        )
-                    }
-                }
-            }
-            // Help with this block from Claude: its title, steps and notes as the start of a chat (0.7.2, D109).
-            if (block.status == StudyStatus.Open && controller.data.settings.get(dev.liquid.launcher.core.settings.LauncherSettings.SearchClaude) != "off") {
-                buttons += { ActionChip("Ask Claude", color, icon = LauncherIcons.Sparkle) { controller.askClaudeAbout(block) } }
-            }
-            // 0.10.2: the buttons wrap onto a second line instead of running off the card's edge.
-            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-            androidx.compose.foundation.layout.FlowRow(
-                Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy((6 * themeGap).dp, if (prefs.buttonsEnd) Alignment.End else Alignment.Start),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                // The main button sits nearest the edge the buttons line up on: under the thumb on the right.
-                (if (prefs.buttonsEnd) buttons.asReversed() else buttons).forEach { it() }
-            }
-            if (brief) notesText()
-        }
-    }
-}
-
-/** Tomorrow: the first block, opening to all of tomorrow's blocks and tasks; each block opens to its steps and notes. */
-@Composable
-internal fun TomorrowSection(day: StudyDay, prefs: TodayPrefs, color: Color) {
-    var open by remember(prefs.tomorrow) { mutableStateOf(prefs.tomorrow == "all") }
-    val blocks = day.tomorrowBlocks
-    val more = blocks.size - 1 + day.tomorrowTasks.size
-    Column(Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.85f, stiffness = MotionScale.stiffness(520f)))) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp, bottom = 2.dp)
-                .clickable(interactionSource = null, indication = null) { open = !open },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "Tomorrow · " + LocalDate.now().plusDays(1).format(DateTimeFormatter.ofPattern("EEEE d", Locale.getDefault())),
-                style = label(color, 12, FontWeight.SemiBold, alpha = 0.7f), modifier = Modifier.weight(1f),
-            )
-            if (!open && more > 0) Text("+$more", style = label(color, 11, alpha = 0.6f))
-            val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
-            LauncherIcon(LauncherIcons.ArrowDown, contentDescription = if (open) "Close tomorrow" else "Open tomorrow", tint = color.copy(alpha = 0.6f), size = 18.dp, modifier = Modifier.graphicsLayer { rotationZ = turn })
-        }
-        if (!open) {
-            blocks.firstOrNull()?.let { first ->
-                Text(
-                    "${time(first.begin)}  ${first.title.text}", style = label(color, 13, alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable(interactionSource = null, indication = null) { open = true },
-                )
-            } ?: Text("${day.tomorrowTasks.size} tasks", style = label(color, 13, alpha = 0.85f))
-        } else {
-            blocks.forEach { block -> TomorrowBlock(block, color) }
-            day.tomorrowTasks.forEach { task ->
-                Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Tick(false, color, 16.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text(task.title.text, style = label(color, 13, alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
-}
-
-/** A block of tomorrow, read only: time and title; a tap shows its steps and notes. */
-@Composable
-private fun TomorrowBlock(block: StudyEvent, color: Color) {
-    var open by remember(block.key) { mutableStateOf(false) }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(color.copy(alpha = if (open) 0.07f else 0f))
-            .clickable(interactionSource = null, indication = null) { open = !open }
-            .animateContentSize(spring(dampingRatio = 0.85f, stiffness = MotionScale.stiffness(520f)))
-            .padding(horizontal = 6.dp, vertical = 5.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(time(block.begin), modifier = Modifier.width(44.dp), style = label(color, 12, alpha = 0.75f))
-            Box(Modifier.size(7.dp).clip(CircleShape).background(eventColor(block)))
-            Spacer(Modifier.width(7.dp))
-            Text(block.title.text, modifier = Modifier.weight(1f), style = label(color, 13, alpha = 0.9f), maxLines = if (open) 3 else 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (open) {
-            Text("${time(block.begin)} – ${time(block.end)}", style = label(color, 11, alpha = 0.65f), modifier = Modifier.padding(start = 58.dp))
-            block.tasks.forEach { task ->
-                Row(Modifier.padding(start = 44.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Tick(task.done, color, 14.dp)
-                    Spacer(Modifier.width(7.dp))
-                    Text(task.text, style = label(color, 12, alpha = 0.85f))
-                }
-            }
-            if (block.notes.isNotBlank()) Text(block.notes, style = label(color, 12, alpha = 0.72f), modifier = Modifier.padding(start = 44.dp, top = 3.dp))
         }
     }
 }

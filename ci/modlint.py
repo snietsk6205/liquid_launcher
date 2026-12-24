@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Checks that each module only imports the launcher modules and Compose parts it depends on
-(the one-pass type check cannot see module boundaries)."""
+"""Checks that each module only imports the launcher modules and Compose parts it may use. CI runs it on every push."""
 import os, re, sys
-REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 P = "dev.liquid.launcher."
 mods = {
     "core/common": ([P + "core.common"], []),

@@ -13,6 +13,20 @@ android {
     buildFeatures {
         compose = true
     }
+    // 0.20.0 (D238): the picture tests draw real screens on the JVM. `./gradlew :feature:home:testDebugUnitTest
+    // -Ppictures=record` saves new pictures in src/test/pictures; without it a test compares with the saved ones.
+    testOptions.unitTests {
+        isIncludeAndroidResources = true
+        all {
+            val record = providers.gradleProperty("pictures").orNull == "record"
+            it.systemProperty("roborazzi.test.record", record)
+            it.systemProperty("roborazzi.test.verify", !record)
+            it.systemProperty("robolectric.graphicsMode", "NATIVE")
+            it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+            it.maxHeapSize = "2g"
+            it.inputs.dir("src/test/pictures").withPropertyName("pictures").optional()
+        }
+    }
 }
 
 dependencies {
@@ -32,4 +46,9 @@ dependencies {
     implementation(libs.androidx.media3.transformer)
     implementation(libs.androidx.media3.effect)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

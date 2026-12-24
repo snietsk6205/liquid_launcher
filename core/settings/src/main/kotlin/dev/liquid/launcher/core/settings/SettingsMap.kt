@@ -269,7 +269,7 @@ object SettingsMap {
             "slices", "Slices picker", "The picker from the home menu: sizes, place, curve, wobble, blur, and what a tap does", SettingsEntry.WALLPAPER, listOf("slices"),
             mapOf(
                 L to listOf("slices.height", "slices.collapsed", "slices.open", "slices.skew", "slices.spacing", "slices.x", "slices.y", "slices.curve"),
-                K to listOf("slices.wobble", "slices.blur", "slices.dim", "slices.dots"),
+                K to listOf("slices.wobble", "slices.blur", "slices.dim"),
                 B to listOf("slices.applyTo", "slices.transitionMode", "slices.transition", "slices.speed"),
             ),
         ),

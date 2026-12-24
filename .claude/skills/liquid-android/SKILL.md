@@ -1,6 +1,6 @@
 ---
 name: liquid-android
-description: Med's house style and defaults for Android apps, distilled from Liquid Launcher (Kotlin + Jetpack Compose, 196 recorded decisions) - liquid-glass design, wallpaper-derived Material You colours, spring motion that follows the finger, smoothness rules measured on a real mid-range phone, a settings system where every option is declared once (registry, search, reset, backup, live previews, WM-Keyboard-style settings screens), diagnostics (debug log, frame meter, notices, What's new), the DECISIONS/CHANGELOG/session-log habits and the CI conventions, plus a ready-to-copy Compose kit module. Use this skill whenever starting, planning or extending an Android or Compose app for Med, adding a screen, a settings page, an animation, a glass/blur effect, haptics or a release, or when he says "liquid", "like the launcher", "same defaults", "smooth", "it lags", "WM Keyboard style", even if he does not name the skill.
+description: Med's house style and defaults for Android apps, distilled from Liquid Launcher (Kotlin + Jetpack Compose) - liquid-glass design, wallpaper-derived Material You colours, spring motion that follows the finger, smoothness rules measured on a real mid-range phone, a settings system where every option is declared once (registry, search, reset, backup, live previews, WM-Keyboard-style settings screens), diagnostics (debug log, frame meter, notices, What's new), the DECISIONS/CHANGELOG/STATUS habits and the CI conventions, plus a ready-to-copy Compose kit module. Use this skill whenever starting, planning or extending an Android or Compose app for Med, adding a screen, a settings page, an animation, a glass/blur effect, haptics or a release, or when he says "liquid", "like the launcher", "same defaults", "smooth", "it lags", "WM Keyboard style", even if he does not name the skill.
 ---
 
 # Liquid Android: Med's defaults for Android apps
@@ -23,7 +23,7 @@ unless the new app has a reason not to, and say so when you deviate.
 | Lag, dropped frames, "make it smooth", measuring | `references/smoothness.md` |
 | Options, settings screens, search, backup, migrations | `references/settings.md` |
 | Logging, diagnostics, notices, What's new, docs habits, working with Med | `references/concepts.md` |
-| Gradle modules, versions, signing, local type check without an Android SDK | `references/project-setup.md` |
+| Gradle modules, versions, signing, building in the cloud, tests | `references/project-setup.md` |
 | Ready code (settings, settings UI kit, glass, motion, diagnostics) | `assets/kit/README.md` |
 
 ## The quality bar (why the defaults look the way they do)
@@ -102,8 +102,8 @@ if an option has no page or a page names a missing key. Only non-default values 
 - `DECISIONS.md`: one row per choice made without asking (D-number, date, decision, why, cost to reverse).
 - `CHANGELOG.md`: `## <version> — <date>` then `### Added / Changed / Removed / Fixed`, written for the user; the app
   shows it as "What's new" and CI uses it as release notes.
-- A session log with, per session: what was asked (quoted), a table of points (done / partly / not started), known
-  limits, "Questions for Med", and the **exact next step**.
+- `docs/STATUS.md`: one page with the open requests and their proof, the phone's numbers, and what waits for the phone.
+  A change is "done" at a level: written, tested, seen on the emulator, seen on the phone. Say which.
 - Before big work, ask Med the few questions whose answers change the design, each with a recommended option first;
   tell him where any setting moved.
 - Releases only when Med asks; CI publishes only from a commit whose message contains `[release]`.
@@ -121,5 +121,5 @@ if an option has no page or a page names a missing key. Only non-default values 
    a hue per entry, and a settings search over title + summary + keywords.
 5. Theme from the wallpaper (Material You), glass on the few surfaces that float, the app drawing its own background.
 6. Diagnostics screen: device facts, the debug log (export as text), the frame meter's lines, a speed check.
-7. `CHANGELOG.md`, `DECISIONS.md`, a session log, and the CI workflow from the **github-fast-ci** skill
+7. `CHANGELOG.md`, `DECISIONS.md`, `docs/STATUS.md`, a short `CLAUDE.md`, and the CI workflow from the **github-fast-ci** skill
    (build + unit tests on every push, emulator test on `[smoke]`, release on `[release]`).

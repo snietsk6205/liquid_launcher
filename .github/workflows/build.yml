@@ -108,10 +108,18 @@ jobs:
       - name: Bundle the changelog in the app
         run: mkdir -p app/src/main/assets && cp CHANGELOG.md app/src/main/assets/CHANGELOG.md
 
-      # 0.16.1: the module lint the local type check relies on, here too. Gradle stops a module importing one it does not
-      # depend on; this also holds the core modules to the few Compose parts they may use. About a second.
+      # 0.16.1: Gradle stops a module importing one it does not depend on; this also holds the core modules to the few
+      # Compose parts they may use. About a second.
       - name: Module boundaries
-        run: python3 tools/typecheck/modlint.py
+        run: python3 ci/modlint.py
+
+      # 0.20.0 (D238): the picture tests draw on Android 15's own code, about 200 MB that Robolectric downloads once.
+      - name: Android for the picture tests
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: robolectric-
 
       - name: Unit tests and release APK
         run: >
@@ -122,6 +130,16 @@ jobs:
       - name: Summarise failed unit tests
         if: failure()
         run: python3 ci/test_failures.py
+
+      # A picture test that failed: the saved picture, the new one and what differs, side by side.
+      - name: Upload pictures that differ
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: '**/*_compare.png'
+          if-no-files-found: ignore
+          retention-days: 7
 
       # 0.18.0 (D222): the private key. Gradle signs with the old key, which is committed and therefore public (D19);
       # here the APK is signed again with Android's key rotation: the private key from the secrets (the same as Liquid

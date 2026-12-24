@@ -17,7 +17,7 @@ import android.provider.DocumentsContract
  * locked, the bridge has no answer: the launcher shows the copies it saved of the pictures used (D206).
  *
  * Phase 5 (not built): a signature-permission API in Liquid Vault to list its folders and read them without the picker
- * (what the launcher needs from it is in docs/OPUS_LOG.md, 0.17.0). It plugs in here: a `folders(context)` listing the
+ * (what the launcher needs from it is in docs/archive/OPUS_LOG.md, 0.17.0). It plugs in here: a `folders(context)` listing the
  * folders the launcher may show, and reads by path instead of through a picker's URI; [LinkedFolder.vault] stays the
  * mark, so linked folders and layouts using them carry over.
  */

@@ -72,7 +72,6 @@ class LauncherApp : Application() {
         SettingsPreviews.sections = HomePreviews.sections
         SettingsPreviews.provider = { sectionId -> HomeSectionPreview(sectionId) }
         SettingsPreviews.themeLab = { onBack -> dev.liquid.launcher.feature.home.ThemeLab(onBack) }
-        SettingsPreviews.designLab = { tab, onBack -> dev.liquid.launcher.feature.home.DesignLab(onBack, tab) }
         SettingsPreviews.animationTile = { kind, option, speed, replay, accent, ink, modifier ->
             dev.liquid.launcher.feature.home.AnimationTile(kind, option, speed, replay, accent, ink, modifier)
         }
