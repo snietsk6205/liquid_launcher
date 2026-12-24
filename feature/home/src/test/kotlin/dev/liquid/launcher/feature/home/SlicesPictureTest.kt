@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.liquid.launcher.core.data.ColourFamily
@@ -70,6 +71,14 @@ class SlicesPictureTest {
     @Test fun filter() {
         show(SliceFilter(SliceShow.STILL, ColourFamily.BLUE), SlicesPanel.FILTER)
         picture("slices-filter")
+    }
+
+    /** With large text the chips take more rows than the panel has: the last colour must still be in reach. */
+    @Test fun filterWithLargeText() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.6f)
+        show(SliceFilter(), SlicesPanel.FILTER)
+        rule.onNodeWithContentDescription("Colour: ${ColourFamily.entries.last().label}").performScrollTo().performClick()
+        assertEquals(listOf(ColourFamily.entries.last().label), pressed)
     }
 
     @Test fun everyButtonAnswers() {

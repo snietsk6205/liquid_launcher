@@ -2,13 +2,13 @@
 
 One page, updated with every change. "Shown" is the best proof so far: written, test (unit or picture), emulator, phone.
 
-**Newest:** 0.20.0, not released yet. **On the phone:** 0.19.0 (build 176).
+**Newest:** 0.20.0, released 2026-12-24. **On the phone:** 0.19.0 (build 176).
 
 ## Wanted next, in this order
 
 | Request | State | Shown |
 |---|---|---|
-| Slices picker: better buttons, Recent, Filter | in 0.20.0 | test |
+| Slices picker: better buttons, Recent, Filter | in 0.20.0 | emulator |
 | A minimal Study sheet (the complex one was refused) | not started | |
 | Notification badges on icons | not started | |
 | Study / Free / Night profiles | not started; layout rules and quiet blocks cover part of it | |

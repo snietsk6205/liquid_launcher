@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -191,38 +193,41 @@ internal fun ColumnScope.SlicesFilterPanel(
             ) { SlicesText("Clear", 14, FontWeight.SemiBold) }
         }
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (show in SliceShow.entries) {
-            val count = counts[show] ?: 0
-            if (count == 0 && show != SliceShow.ALL && show != filter.show) continue
-            SlicesChip("${show.label}  $count", show == filter.show, accent, "${show.label}, $count") { onChange(filter.copy(show = show)) }
+    // Large text wraps the chips onto more rows than the panel is tall.
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (show in SliceShow.entries) {
+                val count = counts[show] ?: 0
+                if (count == 0 && show != SliceShow.ALL && show != filter.show) continue
+                SlicesChip("${show.label}  $count", show == filter.show, accent, "${show.label}, $count") { onChange(filter.copy(show = show)) }
+            }
         }
-    }
-    if (colours.size > 1) {
-        Spacer(Modifier.height(14.dp))
-        SlicesText("Colour", 14, FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { // the dots line up with the chips
-            for (c in colours) {
-                val on = c == filter.colour
-                Box(
-                    Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        // A second tap on the colour shows every colour again.
-                        .clickable { onChange(filter.copy(colour = if (on) null else c)) }
-                        .clearAndSetSemantics {
-                            contentDescription = "Colour: ${c.label}"
-                            role = Role.RadioButton
-                            selected = on
-                            onClickAction { onChange(filter.copy(colour = if (on) null else c)); true }
-                        }
-                        .padding(5.dp)
-                        .border(2.5.dp, if (on) Color.White else Color.Transparent, CircleShape)
-                        .padding(5.dp)
-                        .background(Color(c.swatch), CircleShape)
-                        .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
-                )
+        if (colours.size > 1) {
+            Spacer(Modifier.height(14.dp))
+            SlicesText("Colour", 14, FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            FlowRow(Modifier.offset(x = (-8).dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { // the dots line up with the chips
+                for (c in colours) {
+                    val on = c == filter.colour
+                    Box(
+                        Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            // A second tap on the colour shows every colour again.
+                            .clickable { onChange(filter.copy(colour = if (on) null else c)) }
+                            .clearAndSetSemantics {
+                                contentDescription = "Colour: ${c.label}"
+                                role = Role.RadioButton
+                                selected = on
+                                onClickAction { onChange(filter.copy(colour = if (on) null else c)); true }
+                            }
+                            .padding(5.dp)
+                            .border(2.5.dp, if (on) Color.White else Color.Transparent, CircleShape)
+                            .padding(5.dp)
+                            .background(Color(c.swatch), CircleShape)
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                    )
+                }
             }
         }
     }
