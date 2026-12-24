@@ -217,7 +217,7 @@ private fun pageEnv(env: PageEnv, page: dev.liquid.launcher.core.data.HomePage):
 private fun savedImageKey(wallpaper: WallpaperStore): Any? = wallpaper.image.collectAsState().value
 
 /** How the home screen is shown: the real thing, or a miniature inside the settings app. */
-enum class HomeMode { Live, Preview, PreviewDrawer, PreviewDrawerMotion, PreviewDrawerIndex, PreviewMenu, PreviewHomeMenu, PreviewToday, PreviewSearch, PreviewEffects, PreviewCalendar }
+enum class HomeMode { Live, Preview, PreviewDrawer, PreviewDrawerMotion, PreviewDrawerIndex, PreviewMenu, PreviewHomeMenu, PreviewToday, PreviewSearch, PreviewEffects, PreviewCalendar, PreviewSlices }
 
 @Composable
 fun HomeScreen(
@@ -273,6 +273,7 @@ private fun HomeScreenBody(
     val pageTransition by store.derive { get(LauncherSettings.HomePageTransition) }
     val folderConfig by store.derive { folderConfig() }
     val motionConfig by store.derive { motionConfig() }
+    val animationsConfig by store.derive { animationsConfig() }
     val rootView = LocalView.current
     SideEffect {
         Haptics.config = motionConfig
@@ -286,6 +287,9 @@ private fun HomeScreenBody(
         EditWobble.degrees = motionConfig.editWobble
         if (live) controller.view = rootView
         controller.motionConfig = motionConfig
+        // 0.18.0: the Animations page's picks; a phone that removes animations turns them off.
+        Animations.config = animationsConfig
+        Animations.phoneAllows = android.animation.ValueAnimator.areAnimatorsEnabled()
     }
     val dock by store.derive { dockConfig() }
     SideEffect { controller.folderConfig = folderConfig }
@@ -346,7 +350,8 @@ private fun HomeScreenBody(
     val libraryState by data.wallpapers.state.collectAsState()
     val pictureLook = if (studio != null) studio.shownLook else libraryState.current?.let { id -> libraryState.items.firstOrNull { it.id == id }?.look }
     // 0.16.0 (D207): the current wallpaper is a video: it plays over its poster (not while the wallpaper screen is open).
-    val videoItem = if (live && studio == null) libraryState.current?.let { id -> libraryState.items.firstOrNull { it.id == id }?.takeIf { it.video != null } } else null
+    // 0.17.0 (D218): not while a change of the whole screen puts its new picture in place (it comes back after, if a video).
+    val videoItem = if (live && studio == null && !controller.videoHeld) libraryState.current?.let { id -> libraryState.items.firstOrNull { it.id == id }?.takeIf { it.video != null } } else null
     val videoGlass by store.derive { Triple(get(LauncherSettings.VideoGlass), get(LauncherSettings.VideoMeasured), get(LauncherSettings.VideoStillSeconds)) }
     val measuredBending = videoGlass.second.split(';').firstOrNull { it.startsWith("bending it=") }?.substringAfter('=')?.toFloatOrNull()
     val glassBendsVideo = videoItem == null || dev.liquid.launcher.core.data.VideoRules.glassBendsVideo(videoGlass.first, measuredBending)
@@ -375,7 +380,7 @@ private fun HomeScreenBody(
         val source = image
         value = if (source != null && homeBlurDp > 0) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                source to dev.liquid.launcher.core.designsystem.WallpaperBlur.blur(source.asAndroidBitmap(), homeBlurDp * density1.density).asImageBitmap()
+                source to dev.liquid.launcher.core.designsystem.WallpaperBlur.blur(source.asAndroidBitmap(), homeBlurDp * density1.density).also { it.prepareToDraw() }.asImageBitmap()
             }
         } else {
             null
@@ -383,7 +388,8 @@ private fun HomeScreenBody(
     }
     val blurredWallpaper = blurredPair?.takeIf { it.first === image && homeBlurDp > 0 }?.second
     // The blur behind the drawer and behind search: a blurred copy of the wallpaper, made once,
-    // that fades in over the sharp one. Costs two textured quads per frame. Up to 0.5.0 the whole
+    // that fades in over the sharp one. 0.19.0 (D231): both copies go to the GPU as soon as they are made
+    // (prepareToDraw), not in the first frame of the drawer opening. Costs two textured quads per frame. Up to 0.5.0 the whole
     // home screen went through a live blur whose radius changed every frame, the most expensive
     // thing in the transition (now an option, "Blur the icons too").
     val deepBlurDp = maxOf(motionShown.homeBlurDp, searchBlurDp)
@@ -391,7 +397,7 @@ private fun HomeScreenBody(
         val source = image
         value = if (source != null && deepBlurDp > 0 && !motionShown.liveBlur) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                dev.liquid.launcher.core.designsystem.WallpaperBlur.blur(source.asAndroidBitmap(), (homeBlurDp + deepBlurDp) * density1.density).asImageBitmap()
+                dev.liquid.launcher.core.designsystem.WallpaperBlur.blur(source.asAndroidBitmap(), (homeBlurDp + deepBlurDp) * density1.density).also { it.prepareToDraw() }.asImageBitmap()
             }
         } else {
             null
@@ -477,7 +483,22 @@ private fun HomeScreenBody(
         LaunchedEffect(returnState.request) {
             when (returnState.request) {
                 "wallpaper" -> controller.run(LauncherAction.Wallpaper)
+                // 0.18.0: Settings › Wallpaper › Slices picker.
+                "slices" -> {
+                    controller.closeAll()
+                    controller.wallpaperSlices = true
+                }
+                // 0.18.0: the strip whatever Settings › Wallpaper › Picker says (the emulator test's 11d).
+                "strip" -> {
+                    controller.closeAll()
+                    controller.wallpaperStrip = true
+                }
                 "layouts" -> controller.run(LauncherAction.Layouts)
+                // 0.18.0: the Med HQ icon in an app list.
+                "medhq" -> {
+                    controller.closeAll()
+                    controller.run(LauncherAction.MedHq)
+                }
                 "today" -> controller.run(LauncherAction.Today)
                 "study" -> {
                     controller.setupStudy()
@@ -485,6 +506,9 @@ private fun HomeScreenBody(
                 }
                 // 0.11.2: Settings → Diagnostics → Speed check.
                 "speedCheck" -> controller.runSpeedCheck()
+                // 0.19.0 (D230): Settings → Diagnostics → Frame bench; the emulator test asks for Med's theme first.
+                "frameBench" -> controller.runFrameBench()
+                "frameBenchMedTheme" -> controller.runFrameBench(medTheme = true)
                 // 0.16.0: pictures shared to "Set as Liquid wallpaper": into the library, then the wallpaper screen.
                 "sharedPictures" -> returnState.sharedPictures?.let { uris ->
                     returnState.sharedPictures = null
@@ -628,6 +652,8 @@ private fun HomeScreenBody(
         SideEffect {
             controller.captureHome = {
                 capturing = true
+                // 0.17.0 (D218): a playing video is drawn as a still for the picture (a TextureView is not in it).
+                controller.freezeVideo?.invoke()
                 try {
                     // One frame drawn through the layer, then its picture.
                     androidx.compose.runtime.withFrameNanos { }
@@ -635,10 +661,13 @@ private fun HomeScreenBody(
                     shotLayer.toImageBitmap()
                 } finally {
                     capturing = false
+                    controller.unfreezeVideo?.invoke()
                 }
             }
         }
     }
+    // 0.17.0 (D218): the video wallpaper's player goes with the home screen (released on its own thread).
+    if (live) androidx.compose.runtime.DisposableEffect(controller) { onDispose { controller.releaseVideo() } }
     // 0.16.0: the style of the change running (a layout switch can have its own).
     val transitionStyle = controller.transitionStyle
     if (live) SystemWallpaperOffsets(controller)
@@ -653,6 +682,14 @@ private fun HomeScreenBody(
     // W3: what is on screen, written next to the frame times in the debug log (FrameMeter), so their cost is known.
     val costTheme = LocalControls.current?.theme
     SideEffect { FrameCost.describe(wallpaperFx, costTheme) }
+    // 0.19.0 (D232): the restart timer asks the live home screen whether something is open or moving.
+    if (live) {
+        androidx.compose.runtime.DisposableEffect(controller) {
+            val check: () -> String? = { controller.busyForRestart() }
+            RestartGate.busy = check
+            onDispose { if (RestartGate.busy === check) RestartGate.busy = null }
+        }
+    }
     if (live) {
         // 0.10.4: the frame meter names the screen that is open; read in a flow, so the home screen never recomposes for it.
         LaunchedEffect(controller) {
@@ -682,6 +719,8 @@ private fun HomeScreenBody(
                 } else Modifier
             )
     ) {
+        // Med HQ (0.18.0, D221): Claude's widget, bound and laid out but never seen (1 px, alpha 0), under everything.
+        if (live) HiddenClaudeWidget(controller)
         // ---- Home: wallpaper and pages, recorded so glass surfaces can refract them ----
         // W3: the theme's blur behind sheets (WM Keyboard's window blur), easing in and out with them. Sheets whose
         // point is to preview the screen behind them (clock, widget options, wallpaper) leave it sharp.
@@ -1084,6 +1123,12 @@ private fun HomeScreenBody(
         Presence(if (live && controller.wallpaperStrip) Unit else null, onClose = { controller.back() }) {
             WallpaperStrip(glass, lightBackground, overlayBackdrop, controller)
         }
+        // 0.18.0 (Phase 4): the Slices picker.
+        // 0.19.0 (D233): Settings › Wallpaper › Slices picker shows the real picker as its live preview.
+        if (mode == HomeMode.PreviewSlices) SideEffect { controller.wallpaperSlices = true }
+        Presence(if ((live || mode == HomeMode.PreviewSlices) && controller.wallpaperSlices) Unit else null, onClose = { controller.back() }) {
+            SlicesPicker(glass, lightBackground, overlayBackdrop, controller)
+        }
         // 0.13.0 (D178): the flashcards due, from the pill's live item or a card search found.
         Presence(if (live) controller.reviewSheet else null, onClose = { controller.back() }) { start ->
             ReviewSheet(start, glass, lightBackground, overlayBackdrop, controller)
@@ -1376,6 +1421,10 @@ fun wallpaperIsLight(context: Context): Boolean = dev.liquid.launcher.core.data.
  * the drawer's and search's springs never recompose anything for it.
  */
 internal fun openScreenName(c: HomeController): String = when {
+    // 0.19.0 (D230): these were counted as "home" until now (Med's 0.18.0 log: home 30–46 % late while he used the picker).
+    c.transitionShot != null -> "wallpaper transition"
+    c.wallpaperSlices -> "Slices picker"
+    c.wallpaperStrip -> "wallpaper strip"
     c.wallpaperStudio -> "wallpaper screen"
     c.clockStudio != null -> "clock gallery"
     // 0.16.0: the calendar from its first frame to its last, so its growing and shrinking count as the calendar's.
@@ -1385,6 +1434,9 @@ internal fun openScreenName(c: HomeController): String = when {
     c.openFolder != null -> "folder"
     c.searchOpen || c.search.value > 0.5f -> "search"
     c.drawer.value > 0.5f -> "drawer"
+    // 0.19.0: a drawer or search on its way (under half open) is its own line, not the home screen's.
+    c.drawer.value > 0.02f -> "drawer, opening or closing"
+    c.search.value > 0.02f -> "search, opening or closing"
     c.editMode -> "editing"
     c.homeMenu -> "home menu"
     else -> "home"

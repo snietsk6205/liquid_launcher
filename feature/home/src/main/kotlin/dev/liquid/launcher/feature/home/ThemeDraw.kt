@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -292,11 +293,19 @@ internal fun DrawScope.drawTexture(image: ImageBitmap, fit: String, alpha: Float
 private object TextureTiles {
     private val tiles = HashMap<String, ImageBitmap>()
 
+    // 0.19.0 (D231): the brush itself is kept too (it was made again, with a new shader, each time a face was drawn: every
+    // frame for every material button on screen), and its tile goes to the GPU once, when it is made.
+    private val brushes = HashMap<String, ShaderBrush>()
+
     fun brush(kind: String, density: Float, light: Boolean): ShaderBrush? {
         if (kind == "NONE") return null
         val key = "$kind@$density@$light"
-        val tile = synchronized(tiles) { tiles[key] } ?: draw(kind, density, light)?.also { synchronized(tiles) { tiles[key] = it } } ?: return null
-        return ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated))
+        synchronized(brushes) { brushes[key] }?.let { return it }
+        val tile = synchronized(tiles) { tiles[key] } ?: draw(kind, density, light)?.also {
+            runCatching { it.asAndroidBitmap().prepareToDraw() }
+            synchronized(tiles) { tiles[key] = it }
+        } ?: return null
+        return ShaderBrush(ImageShader(tile, TileMode.Repeated, TileMode.Repeated)).also { synchronized(brushes) { brushes[key] = it } }
     }
 
     /** A deterministic noise so a texture is the same on every button and every frame. */

@@ -104,6 +104,7 @@ internal val WidgetTypes = listOf(
     WidgetType("today", "Today", "Blocks and tasks of the day", 0, 4),
     WidgetType("calendar", "Calendar", "The month on liquid glass with your events and what comes next; fits in search too", 0, 4),
     WidgetType("battery", "Battery", "Level as a ring, charging state", 2, 2),
+    WidgetType("medhq", "Med HQ", "An icon that opens Claude's Artifacts in one tap", 1, 1),
 )
 
 private val clockTime = DateTimeFormatter.ofPattern("H:mm", Locale.getDefault())

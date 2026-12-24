@@ -113,6 +113,7 @@ internal fun surfaceIcon(id: String, entry: SettingsEntry): Int = when (id) {
     "safety" -> LauncherIcons.Lock
     "backup" -> LauncherIcons.Save
     "log" -> LauncherIcons.Code
+    "restart" -> LauncherIcons.Shuffle
     else -> entryIcon(entry)
 }
 

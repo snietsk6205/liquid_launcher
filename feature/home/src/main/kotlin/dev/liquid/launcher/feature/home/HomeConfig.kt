@@ -23,6 +23,8 @@ data class GridConfig(
     val marginSideDp: Int,
     val marginTopDp: Int,
     val marginBottomDp: Int,
+    /** 0.19.0 (D235). */
+    val labelLines: Int = 1,
 )
 
 data class ClockConfig(val h24: Boolean, val scale: Float, val showDate: Boolean, val glass: Boolean)
@@ -139,6 +141,10 @@ data class DrawerConfig(
     val topSections: List<String>,
     /** Space left and right of the apps, the same on both sides. */
     val sideMarginDp: Int = 8,
+    /** 0.19.0 (D235): the labels' size and lines, and the space between rows. */
+    val labelSizeSp: Int = 11,
+    val labelLines: Int = 1,
+    val rowGapDp: Int = 10,
 ) {
     val tabsTop: Boolean get() = tabsPosition == "top"
     val tabsBottom: Boolean get() = tabsPosition == "bottom"
@@ -355,6 +361,7 @@ fun SettingsStore.gridConfig() = GridConfig(
     marginSideDp = get(S.HomeMarginSide),
     marginTopDp = get(S.HomeMarginTop),
     marginBottomDp = get(S.HomeMarginBottom),
+    labelLines = get(S.HomeLabelLines),
 )
 
 fun SettingsStore.clockConfig() = ClockConfig(
@@ -434,6 +441,9 @@ fun SettingsStore.drawerConfig() = DrawerConfig(
     tabsInSearch = get(S.DrawerTabsInSearch),
     topSections = get(S.DrawerTopSections),
     sideMarginDp = get(S.DrawerSideMargin),
+    labelSizeSp = get(S.DrawerLabelSize),
+    labelLines = get(S.DrawerLabelLines),
+    rowGapDp = get(S.DrawerRowGap),
 )
 
 fun SettingsStore.indexConfig() = IndexConfig(

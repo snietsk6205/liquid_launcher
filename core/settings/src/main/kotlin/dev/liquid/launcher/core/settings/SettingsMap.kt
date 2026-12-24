@@ -81,7 +81,7 @@ object SettingsMap {
         SettingsSurface(
             "home", "Home screen", "Columns, rows, icons, labels, margins, widgets", SettingsEntry.HOME, listOf("home"),
             mapOf(
-                L to listOf("home.columns", "home.rows", "home.iconSize", "home.labels", "home.labelSize", "home.marginSide", "home.marginTop", "home.marginBottom"),
+                L to listOf("home.columns", "home.rows", "home.iconSize", "home.labels", "home.labelSize", "home.labelLines", "home.marginSide", "home.marginTop", "home.marginBottom"),
                 K to listOf("widgets.background", "widgets.restyle"),
                 B to listOf("home.pageTransition"),
             ),
@@ -119,7 +119,7 @@ object SettingsMap {
         SettingsSurface(
             "drawer", "App drawer", "Grid, sorting, the work profile, opening, blur and scrolling", SettingsEntry.DRAWER, listOf("drawer", "drawerMotion"),
             mapOf(
-                L to listOf("drawer.columns", "drawer.iconSize", "drawer.labels", "drawer.fromBottom", "drawer.sideMargin", "drawer.sort", "drawer.work"),
+                L to listOf("drawer.columns", "drawer.iconSize", "drawer.labels", "drawer.labelSize", "drawer.labelLines", "drawer.rowGap", "drawer.fromBottom", "drawer.sideMargin", "drawer.sort", "drawer.work"),
                 K to listOf("drawer.dim", "drawer.homeBlur", "drawer.blurLive", "drawer.homeScale", "drawer.scrollbar", "drawer.scrollBubble"),
                 B to listOf(
                     "drawer.autoKeyboard", "drawer.closeOnLaunch", "drawer.transition", "drawer.travel", "drawer.pillMorph", "drawer.speed",
@@ -165,7 +165,8 @@ object SettingsMap {
             SettingsEntry.DRAWER, listOf("keyboard"),
             mapOf(
                 // 0.13.1 (D180): the wallpaper behind the keys, above the theme it goes with.
-                K to listOf("keyboard.wallpaper", "keyboard.wallpaperLook"),
+                // 0.17.0 (D220): where its two pictures go, under its look.
+                K to listOf("keyboard.wallpaper", "keyboard.wallpaperLook", "keyboard.wallpaperPlace", "keyboard.wallpaperFolder"),
                 B to listOf("search.selectionEntry"),
             ),
         ),
@@ -220,7 +221,14 @@ object SettingsMap {
         ),
         SettingsSurface(
             "icons", "Icons", "Icon packs, and icons in the wallpaper's colours", SettingsEntry.LOOK, listOf("icons"),
-            mapOf(K to listOf("icons.themed", "icons.themedStyle", "icons.themedColors"), M to listOf("icons.mask", "icons.themedWhere", "icons.themedUncovered", "icons.themedPacks")),
+            mapOf(
+                K to listOf(
+                    "icons.themed", "icons.themedStyle", "icons.themedColors",
+                    // 0.19.0 (D236): the finish of icon-pack icons.
+                    "icons.thickness", "icons.tint", "icons.edge", "icons.packShape", "icons.corner", "icons.plate", "icons.plateColour",
+                ),
+                M to listOf("icons.mask", "icons.themedWhere", "icons.themedUncovered", "icons.themedPacks"),
+            ),
             rest = K,
         ),
         SettingsSurface(
@@ -256,12 +264,21 @@ object SettingsMap {
             ),
         ),
         // 0.16.0: the library's own options, and what each layout keeps of the wallpaper (D202).
+        // 0.19.0 (D233): the Slices picker's own page; the same settings as its gear button.
+        SettingsSurface(
+            "slices", "Slices picker", "The picker from the home menu: sizes, place, curve, wobble, blur, and what a tap does", SettingsEntry.WALLPAPER, listOf("slices"),
+            mapOf(
+                L to listOf("slices.height", "slices.collapsed", "slices.open", "slices.skew", "slices.spacing", "slices.x", "slices.y", "slices.curve"),
+                K to listOf("slices.wobble", "slices.blur", "slices.dim", "slices.dots"),
+                B to listOf("slices.applyTo", "slices.transitionMode", "slices.transition", "slices.speed"),
+            ),
+        ),
         SettingsSurface(
             "wallpaperLibrary", "Library", "The order of the pictures and how many recent ones", SettingsEntry.WALLPAPER, listOf("wallpaperLibrary"),
             mapOf(L to listOf("wallpaper.librarySort"), B to listOf("wallpaper.history")),
         ),
         SettingsSurface(
-            "wallpaperLayout", "Per layout", "Each layout's own wallpaper, recents, collection and look; the switch between them", SettingsEntry.WALLPAPER,
+            "wallpaperLayout", "Per layout", "Each layout's own wallpaper, recents, pictures and look; the switch between them", SettingsEntry.WALLPAPER,
             listOf("wallpaperLayout"),
             mapOf(
                 K to listOf("wallpaper.homeSaturation", "wallpaper.homeTint", "wallpaper.homeTintAmount"),
@@ -269,7 +286,7 @@ object SettingsMap {
             ),
         ),
         SettingsSurface(
-            "wallpaperFolders", "Folders and Island", "Linked folders, Island's and Insular's pictures, and what the wallpaper strip shows of them",
+            "wallpaperFolders", "Folders and Vault", "Linked folders of the phone and of Liquid Vault, and what the wallpaper strip shows of them",
             SettingsEntry.WALLPAPER, listOf("wallpaperFolders"),
             mapOf(B to listOf("wallpaper.stripFolders", "wallpaper.stripFolderCount")),
         ),
@@ -283,7 +300,7 @@ object SettingsMap {
             ),
         ),
         SettingsSurface(
-            "layouts", "Layouts", "Home setups to switch between, each with its wallpaper; export and import them", SettingsEntry.WALLPAPER, listOf("layouts"),
+            "layouts", "Layouts", "Home setups to switch between, each with its wallpaper and where its pictures come from; export and import them", SettingsEntry.WALLPAPER, listOf("layouts"),
             mapOf(B to listOf("layouts.autoSave", "layouts.windowFrom", "layouts.windowTo", "layouts.windowDays")),
         ),
         // ---- Motion and feel ----
@@ -291,6 +308,19 @@ object SettingsMap {
             "motion", "Motion and haptics", "Opening apps, the feel and speed of animations, haptic ticks", SettingsEntry.MOTION, listOf("motion"),
             mapOf(B to listOf("motion.*")),
             rest = B,
+        ),
+        // 0.18.0: after WM Keyboard 0.6.9's Animations page: each choice as a tile that plays it.
+        SettingsSurface(
+            "animations", "Animations", "How the apps, search results, menus and folders come in, each with its own motion and speed",
+            SettingsEntry.MOTION, listOf("animations"),
+            // Look: each choice as a tile that plays it, and the speeds; More: the same choices as a list.
+            // 0.19.0 (D234): the drawer's and the tabs' timing under Behaviour.
+            mapOf(
+                K to listOf("anim.tabSpeed", "anim.resultsSpeed", "anim.menuSpeed", "anim.folderSpeed"),
+                B to listOf("anim.drawerShare", "anim.drawerFinish", "anim.drawerStagger", "anim.drawerCurve", "anim.tabStagger", "anim.tabCurve"),
+                M to listOf("anim.*"),
+            ),
+            rest = M,
         ),
         SettingsSurface(
             "effects", "Press and touch", "How buttons and icons move under your finger, and what a touch throws", SettingsEntry.MOTION, listOf("effects"),
@@ -338,6 +368,12 @@ object SettingsMap {
             "log", "Debug log", "What is recorded, in how much detail", SettingsEntry.SYSTEM, listOf("log"),
             mapOf(M to listOf("log.*")),
         ),
+        // 0.19.0 (D232).
+        SettingsSurface(
+            "restart", "Restart timer", "The launcher starts afresh by itself, while the screen is off", SettingsEntry.SYSTEM, listOf("restart"),
+            mapOf(B to listOf("restart.*")),
+            rest = B,
+        ),
         SettingsSurface(
             "state", "The launcher's own state", "Counters, facts about this phone and set-up steps", SettingsEntry.SYSTEM, listOf("state", "updates"),
             emptyMap(), internal = true,
@@ -351,6 +387,8 @@ object SettingsMap {
     data class Editor(val title: String, val summary: String, val keywords: String, val surfaceId: String, val tab: SettingsTab)
 
     val editors: List<Editor> = listOf(
+        // 0.19.0 (D233).
+        Editor("My transitions", "The transitions the Slices picker plays in order or shuffled when you tap a picture", "slices picker transitions list mine order shuffle", "slices", SettingsTab.BEHAVIOUR),
         Editor("Search page cards", "Which cards the search page shows and in what order: the Today line (calendar and exams), the study card, Ask Claude, your apps, and every other card",
             "search page cards order today line calendar month exam countdown timeline widgets claude prompts commands next block apps calm", "search", SettingsTab.LAYOUT),
         Editor("Pill items", "What the pill holds and in what order", "pill items slots icons order search apps claude study live focus music", "pill", SettingsTab.LAYOUT),
@@ -367,8 +405,8 @@ object SettingsMap {
             "letter areas circle zone add position place size left right edge swipe letters", "index", SettingsTab.LAYOUT,
         ),
         Editor(
-            "Island and Insular", "Pictures from Island's or Insular's work profile: what the launcher sees, and how to reach them (File Shuttle, or a folder synced with Syncthing)",
-            "island insular work profile file shuttle syncthing folder pictures paused", "wallpaperFolders", SettingsTab.MORE,
+            "Liquid Vault's folders", "Wallpapers from Liquid Vault: whether it is there and paused, your Vault folders, and the access rule it needs",
+            "vault liquid folders work profile paused access rule pictures wallpaper", "wallpaperFolders", SettingsTab.MORE,
         ),
         Editor(
             "Calendars and colours", "Which of the phone's calendars the calendar shows, and the colour of each",

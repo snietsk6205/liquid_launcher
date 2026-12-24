@@ -73,6 +73,7 @@ fun actionIcon(action: LauncherAction): Int = when (action) {
     LauncherAction.Today, LauncherAction.StudyPlan -> LauncherIcons.School
     LauncherAction.TellClaude -> LauncherIcons.Chat
     LauncherAction.AskClaude -> LauncherIcons.Sparkle
+    LauncherAction.MedHq -> LauncherIcons.Sparkle
     LauncherAction.FocusTimer -> LauncherIcons.Schedule
     LauncherAction.StudyNote -> LauncherIcons.Edit
     LauncherAction.BoardPhoto -> LauncherIcons.Camera

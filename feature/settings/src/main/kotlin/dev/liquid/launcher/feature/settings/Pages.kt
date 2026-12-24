@@ -141,6 +141,9 @@ private val editorTabs: Map<String, Set<SettingsTab>> = mapOf(
     "backup" to setOf(SettingsTab.BEHAVIOUR, SettingsTab.MORE),
     "redirect" to setOf(SettingsTab.LOOK),
     "keyboard" to setOf(SettingsTab.LOOK, SettingsTab.BEHAVIOUR),
+    "animations" to setOf(SettingsTab.LOOK),
+    "restart" to setOf(SettingsTab.BEHAVIOUR),
+    "slices" to setOf(SettingsTab.BEHAVIOUR),
 )
 
 @Composable
@@ -192,7 +195,9 @@ private fun PageEditors(surface: String, tab: SettingsTab, store: SettingsStore,
             "Every option of your WM Keyboard theme on every button, chip, pill, sheet and menu, with a live preview, presets, import and export",
         ) { open(Screen.ThemeLab) }
         "wallpaper" to SettingsTab.LOOK -> WallpaperEditor()
-        "wallpaperFolders" to SettingsTab.MORE -> IslandEditor()
+        // 0.18.0: each motion as a tile that plays it (WM Keyboard 0.6.9's Animations page).
+        "animations" to SettingsTab.LOOK -> AnimationsEditor(store)
+        "wallpaperFolders" to SettingsTab.MORE -> VaultFoldersEditor()
         // 0.16.0 (D209–D211): the calendar's lists.
         "calendar" to SettingsTab.MORE -> CalendarsEditor(store)
         "calendarDays" to SettingsTab.MORE -> {
@@ -204,6 +209,23 @@ private fun PageEditors(surface: String, tab: SettingsTab, store: SettingsStore,
         "layouts" to SettingsTab.LAYOUT -> LayoutsAndBackupEditor()
         "backup" to SettingsTab.BEHAVIOUR -> BackupEditor(store)
         "backup" to SettingsTab.MORE -> ClaudeEditor(store)
+        // 0.19.0 (D233): the transitions a tap plays in order or shuffled.
+        "slices" to SettingsTab.BEHAVIOUR -> SlicesTransitionsEditor(store)
+        // 0.19.0 (D232): try it now, and when the last restart was (the debug log has each one).
+        "restart" to SettingsTab.BEHAVIOUR -> {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val values by store.values.collectAsStateCompat()
+            val mode = values[LauncherSettings.RestartEvery.key] as? String ?: LauncherSettings.RestartEvery.default
+            val night = (values[LauncherSettings.RestartNightAt.key] as? String)?.toIntOrNull() ?: 240
+            val since = remember { context.getSharedPreferences("restart_timer", android.content.Context.MODE_PRIVATE).getLong("startedAt", 0L) }
+            val next = dev.liquid.launcher.core.common.RestartPlan.dueAt(mode, night, since)
+            val fmt = remember { java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault()) }
+            NavRow(
+                "Restart now",
+                (if (next != null && since > 0) "Next: from ${fmt.format(java.util.Date(next))}, once the screen is off. " else "") +
+                    "Now: the launcher goes to the back and starts afresh, as the timer would",
+            ) { openOnHome(context, "restartNow") }
+        }
     }
 }
 
@@ -445,3 +467,39 @@ private fun highlighted(text: String, query: String): androidx.compose.ui.text.A
 /** The page and tab a 0.9 section link opens. */
 internal fun pageForSection(section: String): Screen.Page? =
     SettingsMap.forSection(section)?.let { (surface, tab) -> Screen.Page(surface.id, tab) }
+
+/** 0.19.0 (D233): Settings › Wallpaper › Slices picker › Behaviour: my list of transitions, numbered in their order. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SlicesTransitionsEditor(store: SettingsStore) {
+    val values by store.values.collectAsStateCompat()
+    // Read so the chips follow every change (the gear panel in the picker writes the same setting).
+    values.size
+    val list = store.get(LauncherSettings.SlicesTransitionList)
+    val mode = store.get(LauncherSettings.SlicesTransitionMode)
+    InfoCard {
+        Text("My transitions", style = MaterialTheme.typography.titleMedium)
+        BodyText(
+            (if (mode == "list" || mode == "shuffle") "" else "Used when \"Transition when you tap\" is My list, in order or shuffled. ") +
+                "Tap a transition to add it to the end of the list or take it out; the number is its place.",
+        )
+        Spacer(Modifier.height(10.dp))
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for ((style, label) in LauncherSettings.transitionStyles.filter { it.first != "none" }) {
+                val at = list.indexOf(style)
+                dev.liquid.launcher.core.designsystem.KitChip(
+                    selected = at >= 0,
+                    onClick = { store.set(LauncherSettings.SlicesTransitionList, if (at >= 0) list - style else list + style) },
+                    label = { Text(label.substringBefore(":").let { if (at >= 0) "${at + 1}. $it" else it }) },
+                )
+            }
+        }
+        if (list != LauncherSettings.SlicesTransitionList.default) {
+            Spacer(Modifier.height(6.dp))
+            androidx.compose.material3.TextButton(onClick = { store.reset(LauncherSettings.SlicesTransitionList) }) { Text("Back to Liquid, Ripple, Ink, Sand") }
+        }
+    }
+}

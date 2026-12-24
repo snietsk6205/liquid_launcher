@@ -122,6 +122,19 @@ class WallpaperLibraryTest {
     }
 
     @Test
+    fun filtersVideosFromStills() {
+        val items = listOf(
+            item("still").copy(w = 1080, h = 2400),
+            item("video").copy(w = 1080, h = 2400, video = VideoSpec(file = "v.mp4")),
+            item("gif").copy(w = 400, h = 400, video = VideoSpec(file = "g.gif", kind = "animated")),
+        )
+        assertEquals(listOf("video", "gif"), WallpaperLibraryOps.filtered(items, null, null, PictureKind.VIDEO).map { it.id })
+        assertEquals(listOf("still"), WallpaperLibraryOps.filtered(items, null, null, PictureKind.STILL).map { it.id })
+        assertEquals(listOf("video"), WallpaperLibraryOps.filtered(items, null, PictureShape.PORTRAIT, PictureKind.VIDEO).map { it.id })
+        assertEquals(3, WallpaperLibraryOps.filtered(items, null, null, null).size)
+    }
+
+    @Test
     fun collectionsHoldPicturesAndLeaveThemWhenRemoved() {
         var s = WallpaperLibraryState(items = listOf(item("a", added = 1), item("b", added = 2), item("c", added = 3)))
         s = WallpaperLibraryOps.addCollection(s, WallpaperCollection("study", "Study"))

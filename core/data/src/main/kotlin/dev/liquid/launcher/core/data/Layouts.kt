@@ -29,10 +29,18 @@ data class SavedLayout(
     val wallpaperId: String? = null,
     /** 0.16.0 (D202): how that picture is placed in this layout (the same picture can sit differently in another). */
     val placement: LayoutPlacement? = null,
-    /** 0.16.0 (D202): this layout's wallpaper collection (its id in the library), when it has one. */
+    /**
+     * 0.16.0 (D202): this layout's wallpaper collection (its id in the library), when it has one. 0.17.0: read once into
+     * [source] and kept as it was (nothing is lost); [source] is what counts.
+     */
     val collection: String? = null,
-    /** 0.16.0 (D205): the linked folders this layout uses (their uris); null: all of them, as before. */
+    /** 0.16.0 (D205): the linked folders this layout used (their uris; null: all). 0.17.0: read once into [source], kept. */
     val folders: List<String>? = null,
+    /**
+     * 0.17.0 (D219): where this layout's pictures come from: one collection or one linked folder ([LayoutSource]); null:
+     * none. The library opens on it, and "This layout's pictures" (automatic changes) goes through it.
+     */
+    val source: String? = null,
 )
 
 /** 0.16.0 (D202): a layout's placement of its picture: centre, zoom and parallax (as `CropSpec` and `WallpaperItem`). */
@@ -185,9 +193,23 @@ class LayoutsRepository(
         }
     }
 
-    /** 0.16.0 (D205): the linked folders layout [id] uses (null or empty: all of them). */
-    fun setFolders(id: String, folders: List<String>?) =
-        store.update { s -> s.copy(layouts = s.layouts.map { if (it.id == id) it.copy(folders = folders?.takeIf { f -> f.isNotEmpty() }) else it }) }
+    /** 0.17.0 (D219): where layout [id]'s pictures come from ([LayoutSource]; null: none). */
+    fun setSource(id: String, source: String?) {
+        store.update { s -> s.copy(layouts = s.layouts.map { if (it.id == id) it.copy(source = source) else it }) }
+        DebugLog.event("Layouts", "\"${find(id)?.name}\" takes its pictures from: ${source ?: "nothing of its own"}")
+    }
+
+    /**
+     * 0.17.0 (D219): one setting of layout [id] ([encoded] as [SettingsStore.exportValues] writes it, null: its default),
+     * written into its saved settings. The current layout's live value is the caller's to set too.
+     */
+    fun setSaved(id: String, key: String, encoded: String?) =
+        store.update { s ->
+            s.copy(layouts = s.layouts.map { layout ->
+                if (layout.id != id) layout
+                else layout.copy(settings = if (encoded == null) layout.settings - key else layout.settings + (key to encoded))
+            })
+        }
 
     /** 0.16.0 (D202): gives layout [id] the wallpaper collection [collection] (null: none). */
     fun setCollection(id: String, collection: String?) =

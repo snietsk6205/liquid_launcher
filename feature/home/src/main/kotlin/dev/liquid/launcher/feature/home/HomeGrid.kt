@@ -216,6 +216,7 @@ private fun ItemView(item: HomeItem, pageIndex: Int, env: PageEnv, controller: H
                 iconFraction = env.grid.iconFraction,
                 label = if (env.grid.labels) app.label else null,
                 labelSizeSp = env.grid.labelSizeSp,
+                labelLines = env.grid.labelLines,
                 color = env.contentColor,
                 shadow = env.shadow,
                 modifier = base.iconGestures({ holder.value }, appHandler(item, app, holder, controller), env.interactive, landKey = app.key),
@@ -250,6 +251,7 @@ fun AppIconView(
     color: Color,
     shadow: Shadow?,
     modifier: Modifier = Modifier,
+    labelLines: Int = 1,
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -259,8 +261,8 @@ fun AppIconView(
             Text(
                 text = label,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
-                style = TextStyle(fontFamily = HomeTheme.font, color = color, fontSize = labelSizeSp.sp, textAlign = TextAlign.Center, shadow = shadow),
-                maxLines = 1,
+                style = TextStyle(fontFamily = HomeTheme.font, color = color, fontSize = labelSizeSp.sp, textAlign = TextAlign.Center, shadow = shadow, lineHeight = (labelSizeSp + 2).sp),
+                maxLines = labelLines,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -362,6 +364,8 @@ private fun widgetHandler(item: HomeItem, holder: CoordinatesHolder, controller:
         object : IconGestureHandler {
             override fun onTap() {
                 if (controller.editMode) controller.selectedItem = if (controller.selectedItem == item.id) null else item.id
+                // Med HQ (0.18.0, D221): Claude's Artifacts.
+                else if (item.widget == "medhq") controller.run(LauncherAction.MedHq)
             }
 
             override fun onLongPress() = controller.editItem(item.id)
@@ -557,6 +561,7 @@ internal fun WidgetContent(item: HomeItem, env: PageEnv, controller: HomeControl
         "battery" -> BatteryWidget(env.contentColor, env.shadow, WidgetLook.of(item))
         "calendar" -> CalendarWidget(item, env, controller)
         "next" -> NextBlockWidget(controller, env.contentColor, env.shadow, env.interactive && !env.editMode)
+        "medhq" -> MedHqIcon(item, env, controller)
     }
     if (item.widget == "now" || item.widget == "today") {
         // Ticks and buttons work on the live home screen, not while editing or in a preview.

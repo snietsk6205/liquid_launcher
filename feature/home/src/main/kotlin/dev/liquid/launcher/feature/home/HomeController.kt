@@ -301,6 +301,9 @@ class HomeController(
 
     var wallpaperStudio by mutableStateOf(false)
 
+    /** 0.19.0 (D233): the picture the wallpaper screen opens with, ready to be placed (the Slices picker's long press). */
+    var wallpaperPlacePick: WallpaperPick? = null
+
     /**
      * 0.16.0: Back while the wallpaper screen is open goes one step back inside it first (the peek, selecting, placing);
      * set by the screen. Returns true when it handled Back.
@@ -448,6 +451,7 @@ class HomeController(
         if (searchOpen || search.value > 0f) closeSearch(immediately = true)
         homeMenu = false
         wallpaperStrip = false
+        wallpaperSlices = false
         layoutsSheet = false
         widgetPicker = false
         openFolder = null
@@ -931,6 +935,60 @@ class HomeController(
     }
 
     /** Shares today's study log with the Claude app (or the share sheet), ready for a note. */
+    private var medHqBusy = false
+
+    /**
+     * Med HQ (0.18.0, D221): Claude's Artifacts screen. Its activity is not exported, so the launcher presses the
+     * "Artifacts" button of Claude's widget, kept bound and hidden on the home screen (`HiddenClaudeWidget`); it binds
+     * the widget first when it is not (the system may ask once). Anything missing: the Claude app opens normally and
+     * the debug log (tag "Med HQ") says why.
+     */
+    fun openMedHq() {
+        if (medHqBusy) return
+        val medHq = data.medHq
+        fun fallback(why: String) {
+            DebugLog.event(dev.liquid.launcher.core.data.MedHq.TAG, "opening the Claude app instead: $why")
+            val intent = context.packageManager.getLaunchIntentForPackage(dev.liquid.launcher.core.data.MedHq.CLAUDE)
+            if (intent == null) toast("Claude is not installed") else start(intent)
+        }
+        fun press() {
+            scope.launch {
+                try {
+                    val why = medHq.pressArtifacts()
+                    if (why == null) {
+                        LaunchClock.mark()
+                        leaveForApp()
+                    } else {
+                        fallback(why)
+                    }
+                } catch (e: Exception) {
+                    DebugLog.error(dev.liquid.launcher.core.data.MedHq.TAG, "pressing the button failed: $e")
+                    fallback("pressing the button failed")
+                } finally {
+                    medHqBusy = false
+                }
+            }
+        }
+        medHqBusy = true
+        if (medHq.boundInfo() != null) return press()
+        medHq.bind(callbacks.bindWidget, callbacks.setUpWidget) { ok ->
+            if (ok) press() else {
+                medHqBusy = false
+                fallback("Claude's widget is not bound" + if (medHq.askedToBind) " (the system's permission was not given)" else "")
+            }
+        }
+    }
+
+    /** Med HQ was added from the widget list: bind Claude's widget now (asking again if it was refused), so the first tap works. */
+    private fun prepareMedHq() {
+        val medHq = data.medHq
+        medHq.allowAskingAgain()
+        if (medHq.boundInfo() != null) return
+        medHq.bind(callbacks.bindWidget, callbacks.setUpWidget) { ok ->
+            if (!ok) toast("Claude's widget is not allowed: Med HQ will open the Claude app")
+        }
+    }
+
     fun tellClaude() {
         val text = studyReport(data.study.day.value)
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
@@ -1103,6 +1161,7 @@ class HomeController(
             // Straight into the gallery: a new clock is there to be chosen and styled.
             "clock" -> openClockStudio(item.id)
             "now", "today", "next" -> if (!data.study.loaded.value) setupStudy()
+            "medhq" -> prepareMedHq()
         }
     }
 
@@ -1369,6 +1428,110 @@ class HomeController(
         }
     }
 
+    /**
+     * 0.19.0 (D232): why the launcher must not restart itself right now (a transition playing, a screen open, the speed
+     * check), or null when nothing would be lost or cut short.
+     */
+    fun busyForRestart(): String? = when {
+        transitionJob?.isActive == true -> "a wallpaper transition is playing"
+        speedChecking -> "the speed check or the frame bench is running"
+        else -> openScreenName(this).takeIf { it != "home" }?.let { "the $it is open" }
+    }
+
+    /** 0.19.0 (D230): the Slices picker turns this many slices on (the frame bench's spin), then sets it back to 0. */
+    var slicesBenchSpin by mutableIntStateOf(0)
+
+    /**
+     * 0.19.0 (D230), Settings › Diagnostics › Frame bench: the screens of Med's smoothness table played one after the
+     * other, each a "Frames:" line of its own ("bench: drawer", "bench: Slices picker", …), so two builds can be compared
+     * on the same phone (or the same emulator) step by step. [medTheme] (the emulator test only) first makes Med's own
+     * keyboard theme (Letterpress, frost) the theme, so the emulator draws what his phone draws. The wallpaper switch
+     * goes to another picture of the library and back, so the wallpaper ends as it started.
+     */
+    fun runFrameBench(medTheme: Boolean = false) {
+        if (speedChecking) return
+        speedChecking = true
+        scope.launch {
+            notice(dev.liquid.launcher.core.common.NoticeKind.Info, "Frame bench: about a minute", "Leave the screen alone; the numbers go to the debug log")
+            DebugLog.event("Frames", "frame bench: started")
+            try {
+                if (medTheme) {
+                    val doc = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dev.liquid.launcher.core.data.ThemeStore.backup(context) }
+                    if (doc != null) {
+                        dev.liquid.launcher.core.data.ThemeStore.save(data.settings, doc)
+                        DebugLog.event("Frames", "frame bench: Med's keyboard theme applied")
+                    }
+                }
+                kotlinx.coroutines.delay(2500)
+                closeAll(immediately = true)
+                kotlinx.coroutines.delay(600)
+                suspend fun step(what: String, block: suspend () -> Unit) {
+                    FrameCost.check = "bench: $what"
+                    try {
+                        block()
+                    } finally {
+                        FrameCost.check = null
+                    }
+                    kotlinx.coroutines.delay(300)
+                }
+                repeat(2) {
+                    step("drawer") {
+                        openDrawer()
+                        kotlinx.coroutines.delay(1200)
+                        closeDrawer()
+                        kotlinx.coroutines.delay(1000)
+                    }
+                }
+                step("search") {
+                    openSearch()
+                    kotlinx.coroutines.delay(1200)
+                    closeSearch()
+                    kotlinx.coroutines.delay(1000)
+                }
+                step("home menu") {
+                    homeMenu = true
+                    kotlinx.coroutines.delay(900)
+                    homeMenu = false
+                    kotlinx.coroutines.delay(700)
+                }
+                step("Slices picker") {
+                    wallpaperSlices = true
+                    kotlinx.coroutines.delay(1500)
+                    slicesBenchSpin = 6
+                    kotlinx.coroutines.delay(1800)
+                    slicesBenchSpin = -6
+                    kotlinx.coroutines.delay(1800)
+                    wallpaperSlices = false
+                    kotlinx.coroutines.delay(900)
+                }
+                val library = data.wallpapers.get()
+                val stills = dev.liquid.launcher.core.data.WallpaperLibraryOps.all(library).filter { it.video == null }
+                val before = library.current?.let { data.wallpapers.find(it) }?.takeIf { it.video == null }
+                val other = stills.firstOrNull { it.id != before?.id }
+                if (other != null) {
+                    step("wallpaper switch") {
+                        applyWallpaper(WallpaperPick.Library(other), style = "liquid")
+                        kotlinx.coroutines.delay(200)
+                        transitionJob?.join()
+                        kotlinx.coroutines.delay(600)
+                        applyWallpaper(WallpaperPick.Library(before ?: other), style = "sand")
+                        kotlinx.coroutines.delay(200)
+                        transitionJob?.join()
+                        kotlinx.coroutines.delay(600)
+                    }
+                } else {
+                    DebugLog.event("Frames", "frame bench: no wallpaper switch (fewer than two pictures in the library)")
+                }
+                DebugLog.event("Frames", "frame bench: done")
+                notice(dev.liquid.launcher.core.common.NoticeKind.Info, "Frame bench done", "Send the debug log (Settings → Diagnostics → Debug log)")
+            } finally {
+                FrameCost.check = null
+                slicesBenchSpin = 0
+                speedChecking = false
+            }
+        }
+    }
+
     /** Where the finger has put search, ahead of [search] (see [dragPosition]). */
     private var searchDragPosition: Float? = null
 
@@ -1385,7 +1548,7 @@ class HomeController(
     /** Lets the activity pick an image (photo picker); set by the activity. */
     internal val pickImage: ((android.net.Uri?) -> Unit) -> Unit get() = callbacks.pickImage
     internal val pickImages: ((List<android.net.Uri>) -> Unit) -> Unit get() = callbacks.pickImages
-    internal val pickFolder: ((android.net.Uri?) -> Unit) -> Unit get() = callbacks.pickFolder
+    internal val pickFolder: (android.net.Uri?, (android.net.Uri?) -> Unit) -> Unit get() = callbacks.pickFolder
     internal val pickFiles: ((List<android.net.Uri>) -> Unit) -> Unit get() = callbacks.pickFiles
     internal val pickFont: ((android.net.Uri?) -> Unit) -> Unit get() = callbacks.pickFont
 
@@ -1406,6 +1569,30 @@ class HomeController(
     var transitionShot by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
     val transitionProgress = Animatable(0f)
     private var transitionJob: kotlinx.coroutines.Job? = null
+    private var switchWatch: SwitchWatch? = null
+
+    /**
+     * 0.17.0 (D218): true from the moment a change puts its new screen in place until its files are written: the video
+     * wallpaper leaves at once (under the picture of the old screen), not after the transition as before, when the
+     * player was released on the main thread and the screen froze before the new picture showed.
+     */
+    var videoHeld by mutableStateOf(false)
+        private set
+
+    /** 0.17.0 (D218): the video wallpaper's player, on its own thread; one for the home screen, made when first needed. */
+    private var videoHostNow: VideoPlayerHost? = null
+
+    internal fun videoHost(): VideoPlayerHost = videoHostNow ?: VideoPlayerHost(context.applicationContext).also { videoHostNow = it }
+
+    /** The home screen goes: the player is released, on its own thread. */
+    internal fun releaseVideo() {
+        videoHostNow?.release()
+        videoHostNow = null
+    }
+
+    /** 0.17.0 (D218): set by the video layer: the frame on screen as a still while the screen's picture is taken, and back. */
+    internal var freezeVideo: (() -> Unit)? = null
+    internal var unfreezeVideo: (() -> Unit)? = null
 
     /** Where the change was started (the wallpaper tapped in the strip), in screen pixels: a ripple spreads from there. */
     var transitionOrigin: androidx.compose.ui.geometry.Offset? = null
@@ -1417,6 +1604,9 @@ class HomeController(
     /** The wallpaper strip from the home menu. */
     var wallpaperStrip by mutableStateOf(false)
 
+    /** 0.18.0 (Phase 4): the Slices picker, from the home menu's Wallpaper (or Settings). */
+    var wallpaperSlices by mutableStateOf(false)
+
     /** Announces something as a glass notice (see NoticeHost); which kinds show is a setting. */
     fun notice(kind: dev.liquid.launcher.core.common.NoticeKind, text: String, detail: String? = null, action: LauncherAction? = null) =
         dev.liquid.launcher.core.common.Notices.post(kind, text, detail, action?.encode())
@@ -1427,35 +1617,75 @@ class HomeController(
      * [commit] swaps everything underneath, and the picture melts away. [after] runs once the
      * transition is done (writing files, setting the system wallpaper), so it never stutters.
      */
-    fun <T : Any> changeScreen(prepare: suspend () -> T?, commit: (T) -> Unit, after: suspend (T) -> Unit = {}, style: String? = null) {
+    fun <T : Any> changeScreen(
+        prepare: suspend () -> T?,
+        commit: (T) -> Unit,
+        after: suspend (T) -> Unit = {},
+        style: String? = null,
+        /** 0.17.0 (D218): what changes, for the timing line in the debug log ("strip", "layout", …). */
+        what: String = "change",
+        /** 0.18.0: the transition's length against the setting's (the Slices picker's Fast 0.6, Slow 1.6). */
+        lengthScale: Float = 1f,
+    ) {
         transitionJob?.cancel()
+        switchWatch?.cancel()
+        // 0.17.0 (D218): timed from the tap to the files written, every frame watched (the lag after a video wallpaper).
+        val fromVideo = data.wallpapers.get().current?.let { data.wallpapers.find(it) }?.video
+        val watch = SwitchWatch(what + if (fromVideo != null) ", from a ${if (fromVideo.kind == "video") "video" else "GIF"}" else "")
+        switchWatch = watch
+        watch.start(scope)
         transitionJob = scope.launch {
-            val value = prepare() ?: return@launch
-            val style = style ?: data.settings.get(LauncherSettings.WallpaperTransition)
-            transitionStyle = style
-            // 0.16.0: the liquid wipe grows out of the pill.
-            if (style == "pill") transitionOrigin = pillBounds?.center
-            val shot = if (style != "none") runCatching { captureHome?.invoke() }.getOrNull() else null
-            transitionProgress.snapTo(0f)
-            transitionShot = shot
-            commit(value)
+            var finished = false
             try {
-                if (shot != null) {
-                    // Let the new screen draw once under the picture before it starts to fade.
-                    androidx.compose.runtime.withFrameNanos { }
-                    transitionProgress.animateTo(
-                        1f,
-                        androidx.compose.animation.core.tween(
-                            MotionScale.ms((data.settings.get(LauncherSettings.WallpaperTransitionMs) * WallpaperTransitions.lengthFactor(style)).toInt()),
-                            easing = WallpaperTransitions.easing(style),
-                        ),
-                    )
+                val value = prepare() ?: run {
+                    watch.finish(scope, "given up (nothing to change to)")
+                    finished = true
+                    return@launch
                 }
+                watch.mark("ready")
+                val style = style ?: data.settings.get(LauncherSettings.WallpaperTransition)
+                transitionStyle = style
+                // 0.16.0: the liquid wipe grows out of the pill.
+                if (style == "pill") transitionOrigin = pillBounds?.center
+                watch.phase = "taking the picture of the screen"
+                val shot = if (style != "none") runCatching { captureHome?.invoke() }.getOrNull() else null
+                transitionProgress.snapTo(0f)
+                transitionShot = shot
+                watch.phase = "the new picture going on screen"
+                // 0.17.0 (D218): the video (if one plays) leaves now, under the old screen's picture; its player stops on
+                // its own thread. It comes back after the files are written, when the new wallpaper is a video.
+                videoHeld = true
+                commit(value)
+                try {
+                    // The first frame with the new screen (under the old one's picture while the transition plays).
+                    androidx.compose.runtime.withFrameNanos { }
+                    watch.mark("on screen")
+                    watch.phase = "the transition"
+                    if (shot != null) {
+                        transitionProgress.animateTo(
+                            1f,
+                            androidx.compose.animation.core.tween(
+                                MotionScale.ms((data.settings.get(LauncherSettings.WallpaperTransitionMs) * WallpaperTransitions.lengthFactor(style) * lengthScale).toInt()),
+                                easing = WallpaperTransitions.easing(style),
+                            ),
+                        )
+                        watch.mark("transition done")
+                    }
+                } finally {
+                    transitionShot = null
+                    transitionOrigin = null
+                }
+                watch.phase = "writing the files"
+                after(value)
+                watch.mark("written")
+                videoHeld = false
+                watch.finish(scope)
+                finished = true
             } finally {
-                transitionShot = null
-                transitionOrigin = null
+                videoHeld = false
+                // Cancelled by a newer change: that one is timed instead.
+                if (!finished && switchWatch !== watch) watch.cancel() else if (!finished) watch.finish(scope, "stopped before the end")
             }
-            after(value)
         }
     }
 
@@ -1498,6 +1728,7 @@ class HomeController(
             },
             // 0.16.0 (D202): "When the layout switches" (by default the wallpaper's transition).
             style = data.settings.get(LauncherSettings.LayoutsTransition).takeIf { it != "same" },
+            what = "layout",
         )
     }
 
@@ -1510,6 +1741,10 @@ class HomeController(
         noticeText: String = "New wallpaper",
         noticeDetail: String? = null,
         noticeAction: LauncherAction? = null,
+        /** 0.18.0 (the Slices picker): its own transition, length and lock screen; null: the settings'. */
+        style: String? = null,
+        lengthScale: Float = 1f,
+        lock: Boolean? = null,
     ) {
         dev.liquid.launcher.core.common.ColourTiming.begin("wallpaper switch")
         changeScreen(
@@ -1526,9 +1761,26 @@ class HomeController(
             },
             after = { prepared ->
                 offerWallpaperUndo(noticeText, noticeDetail, noticeAction)
-                Wallpapers.persist(context, data, prepared)?.let { toast("Could not set the wallpaper: $it") }
+                Wallpapers.persist(context, data, prepared, lock = lock)?.let { toast("Could not set the wallpaper: $it") }
             },
+            style = style,
+            what = if (noticeAction == LauncherAction.Wallpaper) "shuffle" else if (style != null) "slices" else "strip",
+            lengthScale = lengthScale,
         )
+    }
+
+    /** 0.18.0 (the Slices picker's "Lock"): [pick] on the lock screen only; the home screen stays as it is. */
+    fun applyLockWallpaper(pick: WallpaperPick) {
+        scope.launch {
+            val prepared = Wallpapers.prepare(context, data, pick) ?: run {
+                toast("Could not read that picture")
+                return@launch
+            }
+            val error = WallpaperStore.get(context).setLockScreen(prepared.bitmap)
+            dev.liquid.launcher.core.common.DebugLog.event("Wallpaper", "lock screen wallpaper from the Slices picker: " + (error ?: "set"))
+            if (error != null) toast("Could not set the lock screen: $error")
+            else notice(dev.liquid.launcher.core.common.NoticeKind.Wallpaper, "Lock screen wallpaper set")
+        }
     }
 
     fun shuffleWallpaper() {
@@ -1642,6 +1894,7 @@ class HomeController(
                     else data.layouts.setWallpaper(layoutId, null)
                 }
             },
+            what = "undo",
         )
     }
 
@@ -1881,6 +2134,7 @@ class HomeController(
         tagApps = null
         homeMenu = false
         wallpaperStrip = false
+        wallpaperSlices = false
         layoutsSheet = false
         wallpaperStudio = false
         if (todaySheet || hub.value > 0f) closeHub(immediately)
@@ -1915,6 +2169,7 @@ class HomeController(
             savingLayout -> savingLayout = false
             homeMenu -> homeMenu = false
             wallpaperStrip -> wallpaperStrip = false
+            wallpaperSlices -> wallpaperSlices = false
             layoutsSheet -> layoutsSheet = false
             wallpaperStudio -> if (wallpaperStudioBack?.invoke() != true) wallpaperStudio = false
             todaySheet -> closeHub()
@@ -2084,6 +2339,12 @@ class HomeController(
     }
 
     fun launch(app: AppEntry, bounds: android.graphics.Rect? = null, options: android.os.Bundle? = null, fromDrawer: Boolean = false, bypass: Boolean = false) {
+        // 0.18.0: the launcher's own Med HQ icon, tapped in the drawer: press the hidden widget directly (no hop through
+        // HqActivity and back to this screen).
+        if (app.component.packageName == context.packageName && app.component.className.endsWith(".HqActivity")) {
+            DebugLog.event(dev.liquid.launcher.core.data.MedHq.TAG, "icon tapped in the drawer")
+            return openMedHq()
+        }
         if (!bypass) {
             speedBumpFor(app)?.let { block ->
                 Haptics.confirm(view)
@@ -2570,7 +2831,8 @@ class HomeController(
             LauncherAction.Wallpaper -> {
                 closeAll()
                 if (editMode) exitEdit()
-                wallpaperStrip = true
+                // 0.18.0 (Phase 4): the Slices picker, or the strip as before (Settings › Wallpaper).
+                if (data.settings.get(LauncherSettings.WallpaperPicker) == "slices") wallpaperSlices = true else wallpaperStrip = true
             }
             LauncherAction.WallpaperStudio -> {
                 closeAll()
@@ -2605,6 +2867,7 @@ class HomeController(
             LauncherAction.BoardPhoto -> boardPhoto()
             LauncherAction.TellClaude -> tellClaude()
             LauncherAction.AskClaude -> openAskClaude()
+            LauncherAction.MedHq -> openMedHq()
             LauncherAction.StudyPlan -> openStudyPlan()
             LauncherAction.FocusTimer -> {
                 val now = System.currentTimeMillis()
@@ -2664,6 +2927,12 @@ class HomeController(
     }
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+
+    /** 0.17.0: a glass notice when notices of [kind] show, else a toast, so what happened is always said. */
+    fun noticeOrToast(kind: dev.liquid.launcher.core.common.NoticeKind, text: String, detail: String? = null) {
+        val notices = data.settings.noticeConfig()
+        if (notices.enabled && kind.id in notices.kinds) notice(kind, text, detail) else toast(if (detail != null) "$text. $detail" else text)
+    }
 }
 
 private const val EDGE_DWELL_MS = 650L
@@ -2698,13 +2967,19 @@ class HomeCallbacks(
     val requestContacts: ((Boolean) -> Unit) -> Unit = { it(false) },
     /** Shows the photo picker; the callback gets the picked image or null. */
     val pickImage: ((android.net.Uri?) -> Unit) -> Unit = { it(null) },
-    /** Shows the photo picker for several images; the callback gets them (maybe none). */
-    val pickImages: ((List<android.net.Uri>) -> Unit) -> Unit = { it(emptyList()) },
-    /** Shows the system folder picker; the callback gets the folder or null. */
-    val pickFolder: ((android.net.Uri?) -> Unit) -> Unit = { it(null) },
     /**
-     * 0.16.0 (D205): Android's file picker for several pictures (its Work tab reaches Island's or Insular's files when File
-     * Shuttle is on); the callback gets them (maybe none).
+     * Shows the photo picker for several pictures and (0.17.0) videos, for the wallpaper library; the callback gets them
+     * (maybe none). [pickImage] stays pictures only.
+     */
+    val pickImages: ((List<android.net.Uri>) -> Unit) -> Unit = { it(emptyList()) },
+    /**
+     * Shows the system folder picker, opening at the folder or place given (0.17.0: Liquid Vault's, for "Vault folder";
+     * null: where the picker likes); the callback gets the folder or null.
+     */
+    val pickFolder: (android.net.Uri?, (android.net.Uri?) -> Unit) -> Unit = { _, done -> done(null) },
+    /**
+     * 0.16.0 (D205): Android's file picker for several pictures (0.17.0: its "Liquid Vault" place reaches the Vault's
+     * files, as far as Liquid Vault's rules let the launcher); the callback gets them (maybe none).
      */
     val pickFiles: ((List<android.net.Uri>) -> Unit) -> Unit = { it(emptyList()) },
     /** 0.16.0 (D209): asks only to read the calendars (the calendar from the clock's date); the callback gets the answer. */
@@ -2725,3 +3000,12 @@ class HomeCallbacks(
     /** Opens a widget's own set-up screen; the callback gets whether it was completed. */
     val setUpWidget: (Int, (Boolean) -> Unit) -> Unit = { _, done -> done(true) },
 )
+
+/**
+ * 0.19.0 (D232): what the restart timer (in the app module) asks the home screen before restarting: null when nothing
+ * is open or moving, else why it must wait. Null while no home screen exists (nothing to cut short then).
+ */
+object RestartGate {
+    @Volatile
+    var busy: (() -> String?)? = null
+}

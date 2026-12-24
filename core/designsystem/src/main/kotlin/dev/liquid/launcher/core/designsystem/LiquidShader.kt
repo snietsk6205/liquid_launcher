@@ -143,13 +143,15 @@ object LiquidShader {
 /**
  * Adds the real glass to the effects of a backdrop: call it last, after colour and blur. False when it cannot run
  * (the shader did not compile, or [GlassStyle.engine] asks for the simple lens): the caller then draws the lens.
- * [bevelCap]: the widest edge allowed, in pixels (small buttons use a narrower one).
+ * [bevelCap]: the widest edge allowed, in pixels (small buttons use a narrower one). [insetTop] (0.18.0, D223): the glass
+ * slab starts this many pixels below the top of the surface; above it, what is behind is only blurred (the liquid
+ * sheet's bulging top edge lives there).
  */
-fun BackdropEffectScope.realGlass(shape: CornerBasedShape, style: GlassStyle, bevelCap: Float = Float.MAX_VALUE): Boolean {
+fun BackdropEffectScope.realGlass(shape: CornerBasedShape, style: GlassStyle, bevelCap: Float = Float.MAX_VALUE, insetTop: Float = 0f): Boolean {
     if (style.engine != GlassEngine.Real) return false
     val shader = LiquidShader.shared ?: return false
     val w = size.width
-    val h = size.height
+    val h = size.height - if (insetTop > 0f && size.height > 1f) min(insetTop, size.height - 1f) else 0f
     if (w <= 0f || h <= 0f) return true
     val half = min(w, h) / 2f
     val ltr = layoutDirection == LayoutDirection.Ltr
@@ -167,7 +169,7 @@ fun BackdropEffectScope.realGlass(shape: CornerBasedShape, style: GlassStyle, be
     val pad = padding
     val made = with(shader) {
         setFloatUniform("size", w, h)
-        setFloatUniform("offset", -pad, -pad)
+        setFloatUniform("offset", -pad, -pad - (size.height - h))
         setFloatUniform("radii", radii)
         setFloatUniform("bevel", bevel)
         setFloatUniform("thickness", bevel * style.thickness.coerceAtLeast(0f))

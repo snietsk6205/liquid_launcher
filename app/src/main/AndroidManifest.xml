@@ -85,6 +85,25 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+        <!--
+            0.18.0: "Med HQ" in the app lists: opens Claude's Artifacts through the hidden widget (see HqActivity).
+            No window, no history, its own task so it never pulls the home screen's task along.
+        -->
+        <activity
+            android:name=".HqActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_med_hq"
+            android:label="@string/med_hq"
+            android:noHistory="true"
+            android:taskAffinity="dev.liquid.launcher.hq"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- "Liquid" in the text selection menu; Settings → Search → More can take it away. -->
         <activity-alias
             android:name=".LiquidSelectionEntry"
@@ -110,6 +129,10 @@
                 android:resource="@xml/update_paths" />
         </provider>
             <!-- C5 (0.9.16): notifications wait during study blocks; only with the user's notification access. -->
+        <!-- 0.19.0 (D232): the restart timer's alarms (a planned look; the wake-up a few seconds after a restart). -->
+        <receiver
+            android:name="dev.liquid.launcher.RestartReceiver"
+            android:exported="false" />
         <!-- W5: the daily backup into the folder chosen in Settings → System → Backup and Claude. -->
         <service
             android:name="dev.liquid.launcher.core.data.BackupJobService"

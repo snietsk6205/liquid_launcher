@@ -32,6 +32,16 @@ internal fun DiagnosticsScreen(store: SettingsStore, open: (Screen) -> Unit, onB
     }
 
     ScreenScaffold(title = "Diagnostics", onBack = onBack) {
+        // 0.18.0 (D223): the liquid redesign, judged here before anything is wired into the launcher.
+        InfoCard {
+            Text("Design lab", style = MaterialTheme.typography.titleMedium)
+            BodyText(
+                "The liquid redesign over your wallpaper, with sample data: the new Study sheet, the Slices wallpaper strip " +
+                    "and the glass parts. Nothing in it reads or changes your data.",
+                Modifier.padding(top = 4.dp),
+            )
+            Button(onClick = { open(Screen.DesignLab()) }, modifier = Modifier.padding(top = 10.dp)) { Text("Open the Design lab") }
+        }
         InfoCard {
             BodyText(
                 "These checks confirm that this phone behaves the way the launcher's design assumes. " +
@@ -60,6 +70,17 @@ internal fun DiagnosticsScreen(store: SettingsStore, open: (Screen) -> Unit, onB
                 Modifier.padding(top = 4.dp),
             )
             Button(onClick = { openOnHome(context, "speedCheck") }, modifier = Modifier.padding(top = 10.dp)) { Text("Run the speed check") }
+        }
+        // 0.19.0 (D230): the screens of the smoothness table, one line each, to compare two versions.
+        InfoCard {
+            Text("Frame bench", style = MaterialTheme.typography.titleMedium)
+            BodyText(
+                "Plays the drawer, search, the home menu, the Slices picker and a wallpaper switch (to another picture of " +
+                    "your library and back) with everything as you set it. Each screen is one line in the debug log (\"bench: " +
+                    "drawer\"…), so two versions can be compared on this phone. About half a minute: leave the screen alone.",
+                Modifier.padding(top = 4.dp),
+            )
+            Button(onClick = { openOnHome(context, "frameBench") }, modifier = Modifier.padding(top = 10.dp)) { Text("Run the frame bench") }
         }
 
         items.forEach { item ->

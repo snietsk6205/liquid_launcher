@@ -6,6 +6,145 @@ Updates screen shows it before you install, and the launcher shows it once after
 
 Versions marked *not published on its own* were built but came to the phone inside the next release.
 
+## 0.19.0 — 2026-12-18
+
+### Added
+- **Restart timer** (Settings › System › Restart timer): off (the default), every 6, 12 or 24 hours, or every night at
+  a time you choose. The launcher only restarts with the screen off and another app in front, never during a
+  transition or while something is open, and saves everything first. The debug log keeps its lines across the
+  restart and notes each one ("restart: …"), with how long the redirect's accessibility service took to come back.
+  "Restart now" on the same page tries it at once.
+- **Slices picker settings** (Settings › Wallpaper › Slices picker, with the real picker as its live preview, and the
+  round gear button in the picker itself): slice height, the width of the middle and of the other slices, slant,
+  spacing, position across and up and down, curve, wobble, the blur and dim behind, the colour dots, and what a tap
+  does: where the picture goes (Home, Lock, Both, or as the wallpaper settings say), the transition (one fixed, my
+  list in order, my list shuffled, or any at random; "My transitions" picks the list) and its length.
+- **Drawer and tab timing** (Settings › Motion › Animations › Behaviour): how far the drawer's apps come in while you
+  swipe (60 %), how long they take to finish once the drawer is open (350 ms), how much one comes after another, and
+  the curve; the same stagger and curve for tab changes. The preview tiles play with these settings.
+- **Drawer grid**: label size, label lines (1 or 2) and the space between rows. Home screen: label lines.
+- **Icon finish** (Settings › Look › Icons) for icon-pack icons: line thickness (thicker lines without a bigger icon,
+  for Arcticons and other thin line packs), one colour for the whole pack, a soft shadow or a thin outline, the
+  launcher's icon shape (or a rounded square with its corner radius) and a plate behind them (in the shape, or a
+  glass pane). Icons you picked for one app keep working.
+- A **frame bench** (Settings › Diagnostics › Frame bench) that plays the drawer, search, the home menu, the Slices
+  picker and a wallpaper switch with your theme and logs the frames of each, for comparing builds.
+
+### Changed
+- **Slices picker**: a tap on the picture in the middle closes the picker and puts the picture on at once with its
+  transition (no sheet in between). A long press opens it in the wallpaper screen's Place step (move, zoom), then
+  applies it. The colour filter moved to the bottom as round dots only, next to round glass buttons for shuffle, the
+  library and the gear. Nothing is blurred behind the slices by default.
+- The drawer's apps now finish their arrival after the drawer is open instead of being done at 94 % of the swipe
+  (Med: too quick). Set "how far while you swipe" to 100 % for the old feel.
+
+### Fixed
+- Smoother screens with a heavy theme (Letterpress paper, frost blur): the picker no longer blurs the whole screen
+  live on every frame; a new wallpaper's colours are worked out off the main thread (the long frame while "getting
+  the new picture ready"); icons, the wallpaper, its blurred copies and the slices' pictures are handed to the GPU
+  before the frame that first shows them; the paper material's texture is made once instead of on every draw.
+- The frame log now names the Slices picker, the wallpaper strip, a wallpaper transition and a drawer or search that
+  is still moving, instead of counting them all as "home".
+
+## 0.18.0 — 2026-12-17
+
+### Added
+- **Animations** (Settings › Motion › Animations), after WM Keyboard 0.6.9's animations page, with a looping preview
+  tile for each choice and a speed for each motion (50–200 %):
+  - Drawer apps (off by default): spring, domino, shockwave, rows, curtain, origami, rain, zoom, slide or fade. They
+    follow the drawer as your finger pulls it, stop when it stops, and go back the same way when it closes.
+  - Changing drawer tab: wave, wave and zoom, from the centre, curtain, flip, rows, sweep, zoom, slide or fade.
+  - Search results and suggestions: wave, bounce, shrink and pop, zoom and pop, wobble or slide wave.
+  - The long-press menu: drop (as before), bounce, zoom, slide or fade.
+  - Folders: grow (as before), slide, zoom, flip or fade; and how their apps arrive.
+- **Slices wallpaper picker** (home menu › Wallpaper, or Settings › Wallpaper › Open the Slices picker), ported from
+  skwd-wall: your library and the newest pictures of your linked folders as tilted slices you swipe through, colour
+  chips to filter by hue, a blurred live preview behind, Shuffle, and an apply sheet: Home, Lock or Both, the
+  transition (or Random) and its speed. "Library and more" opens the full wallpaper screen. Settings › Wallpaper ›
+  Picker chooses between Slices and the old strip.
+- Eleven new wallpaper transitions: burn, glitch, cross warp, pixelate, iris, slats, wipe, Perlin, zoom blur, shatter
+  and **sand**. Sand breaks the old wallpaper into grains that blow away in a pattern of your choice (tornado, galaxy,
+  Möbius, helix, bloom, donut, maelstrom, murmuration, or random) and thins its grains by itself if the phone can't
+  keep up.
+- **Med HQ** is now also an icon in the app drawer and in the system's app list. It opens Claude's Artifacts the same
+  way as the Med HQ widget: through Claude's own widget, kept invisible on the home screen. If Claude changes that
+  widget, it opens the Claude app instead and the debug log says why.
+- Med HQ as a home-screen widget (from the widget list, under Liquid Launcher) and as an action for gestures, the pill
+  and the home menu. The first time, Android may ask to let Liquid Launcher add Claude's widget: tick "Always allow".
+- Design lab (Settings › Diagnostics › Open the Design lab): the Slices strip with its sizes to try, and the glass
+  parts alone, over your wallpaper.
+
+### Changed
+- The launcher's code is compiled ahead of time after an update (a baseline profile), so the first opens of the
+  drawer, search and the wallpaper screens are smoother.
+- Release APKs are signed with the private key (the same as Liquid Vault's) through Android's key rotation, so the
+  launcher updates in place and keeps everything. Once a rotated build is installed, builds signed only with the old,
+  public key cannot replace it.
+
+### Removed
+- The Design lab's Study tab: the Study sheet will get a simpler, minimal redesign later.
+
+### Fixed
+- A crash when the drawer's letter index was laid out with no height (build 168).
+
+## 0.17.0 — 2026-12-05
+
+### Added
+- The wallpaper library has three sources at its top: **Library** (Recent, Favourites, All and your collections),
+  **Folders** (the phone folders you linked) and **Vault** (folders of Liquid Vault).
+- Vault folders: "+ Vault folder" opens the folder picker on Liquid Vault's place. Liquid Vault must let the launcher
+  read them: in Liquid Vault › Access rules › Liquid Launcher, set "Vault files" to Folders or All. While the Vault is
+  paused, its folders show the pictures you used from them, and their chips say "Vault paused". When Liquid Vault says
+  no, the folder says which rule to add.
+- Each layout takes its pictures from one place: a collection, a phone folder or a Vault folder. Hold its chip in the
+  library and choose "Use for the layout" (or "Stop using for this layout"), or choose under Settings › Wallpaper and
+  layouts › Layouts, "Wallpapers from". The layout's automatic changes then go through those pictures.
+- Settings › Wallpaper and layouts › Folders and Vault › More: whether Liquid Vault is there and paused, your Vault
+  folders and the layouts using them, the access rule it needs, and a button to link a Vault folder.
+- "Photos & videos" (the library's "+") also picks videos and GIFs. A video gets its poster, its settings and the
+  re-encode question, as it did from "Files".
+- In the library, a video shows ▶ in its corner and a GIF or animated WebP shows "GIF". "Order and filter" has a
+  "Videos" filter: any, pictures only, or videos only.
+- Settings › Keyboard: "Where the keyboard's pictures go", for the two pictures WM Keyboard reads behind its keys:
+  Pictures/Liquid Launcher (as before, your gallery shows them), Hidden from galleries, or Another folder… of Pictures
+  that you name. Moving them writes the pictures in the new place first, then deletes the old ones. Each place has its
+  own two themes to add once in WM Keyboard ("Liquid wallpaper 1 (Keyboard)"…); the Keyboard page says which it has.
+- Hidden from galleries puts the pictures in Pictures/.Liquid Launcher, a hidden folder no gallery lists. Android hides
+  it from apps that read photos too, so WM Keyboard can read it only with All files access: without it, the launcher
+  says so and leaves the pictures where they are (the Keyboard page has a button to WM Keyboard's All files access when
+  WM Keyboard asks for it). With it, the launcher tests it: it hands a picture over from the hidden folder and asks you
+  on the Keyboard page whether the keys show your wallpaper. If WM Keyboard says it could not read it, or you answer No,
+  the pictures go back to Pictures/Liquid Launcher and a notice says why.
+
+### Changed
+- The pictures of the layout you are in come first in their row, with a small layout mark and "· this layout". The
+  library opens on them when they have pictures.
+- One "+" tile instead of "+ Photos" and "+ Files". It opens a small menu: Photos & videos, Files, Link a folder, Vault
+  folder. "+ Collection" is at the end of the collections.
+- Automatic changes, "Between": "This layout" comes first (the layout's own pictures). "Folders" is every linked
+  folder, the phone's and the Vault's.
+- Your layouts keep what they had. A layout's collection becomes its pictures. A layout whose automatic changes went
+  through the folders it chose now takes its pictures from the first of them. The debug log lists each layout once.
+- Folders linked from the work profile before (Island's, Insular's) are Vault folders now.
+- Adding pictures no longer jumps to All: the library stays on the list you were on. In a collection, they join that
+  collection. In Recent or Favourites, they join your layout's collection (and, in Favourites, become favourites). A
+  notice says how many went where, for example "3 pictures added to "test"".
+- The debug log times every wallpaper or layout change, from the tap to the files written, with its longest frame
+  ("Wallpaper switch (strip, from a video): …").
+
+### Removed
+- Island and Insular: the "Insular's pictures?" chip and its help, the "(Island)" labels, and the "Island and Insular"
+  settings page (Liquid Vault's page replaces it).
+- Choosing several folders for one layout: a layout takes its pictures from one place now. What a layout had chosen
+  stays in its file.
+
+### Fixed
+- Going from a video wallpaper to a picture (the wallpaper strip, Shuffle, a layout, Undo, Apply) no longer freezes the
+  screen before the picture shows. The video leaves as the transition starts, and its player stops and lets go of its
+  decoder on a thread of its own, so the screen never waits for it. The transition starts from the frame you saw, not
+  from the video's poster. One player is kept for the next video.
+- A video or GIF wallpaper now slides with the pages, like a picture. It stayed at the left edge of the wallpaper before.
+
 ## 0.16.1 — 2026-12-02
 
 ### Fixed

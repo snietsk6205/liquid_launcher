@@ -21,11 +21,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -319,11 +321,11 @@ internal fun KeyboardWallpaperEditor(store: SettingsStore) {
             3, if (has.size == KeyboardWallpaper.SLOTS) true else if (known) false else null,
             when {
                 has.size == KeyboardWallpaper.SLOTS -> "WM Keyboard has both themes."
-                has.isNotEmpty() -> "WM Keyboard has \"${KeyboardWallpaper.themeName(has.first())}\"; add \"${KeyboardWallpaper.themeName(1 - has.first())}\" too. " +
+                has.isNotEmpty() -> "WM Keyboard has \"${KeyboardWallpaper.themeName(store, has.first())}\"; add \"${KeyboardWallpaper.themeName(store, 1 - has.first())}\" too. " +
                     "WM Keyboard reads a theme's picture when it loads it, so the launcher switches between the two at every wallpaper."
-                known -> "WM Keyboard has neither theme yet: add \"${KeyboardWallpaper.themeName(0)}\" and \"${KeyboardWallpaper.themeName(1)}\" " +
+                known -> "WM Keyboard has neither theme yet: add \"${KeyboardWallpaper.themeName(store, 0)}\" and \"${KeyboardWallpaper.themeName(store, 1)}\" " +
                     "(WM Keyboard asks to confirm each). Added one twice? Delete the copy in WM Keyboard › Themes: names must be unique."
-                else -> "Add both themes, \"${KeyboardWallpaper.themeName(0)}\" and \"${KeyboardWallpaper.themeName(1)}\" (WM Keyboard asks to confirm each). " +
+                else -> "Add both themes, \"${KeyboardWallpaper.themeName(store, 0)}\" and \"${KeyboardWallpaper.themeName(store, 1)}\" (WM Keyboard asks to confirm each). " +
                     "The launcher switches between them, so WM Keyboard reads each new picture. Then tap Try it now."
             } + " Add them again after you change the theme below.",
         ) {
@@ -337,14 +339,14 @@ internal fun KeyboardWallpaperEditor(store: SettingsStore) {
                             val doc2 = KeyboardWallpaper.theme(context, store, slot)
                             val file = doc2?.let {
                                 withContext(Dispatchers.IO) {
-                                    runCatching { File(shareDir(context), KeyboardTheme.fileName(KeyboardWallpaper.themeName(slot))).apply { writeText(it.encode()) } }.getOrNull()
+                                    runCatching { File(shareDir(context), KeyboardTheme.fileName(KeyboardWallpaper.themeName(store, slot))).apply { writeText(it.encode()) } }.getOrNull()
                                 }
                             }
                             val ok = file != null && openInWmKeyboard(context, file, "application/json")
                             // WM Keyboard shows a theme once it is added.
                             if (ok) store.set(LauncherSettings.KeyboardWallpaperSlot, slot)
                             message = error ?: if (ok) null else "WM Keyboard did not open the theme."
-                            DebugLog.event("Keyboard", "wallpaper behind the keys: \"${KeyboardWallpaper.themeName(slot)}\" " + if (ok) "opened in WM Keyboard" else "not opened")
+                            DebugLog.event("Keyboard", "wallpaper behind the keys: \"${KeyboardWallpaper.themeName(store, slot)}\" " + if (ok) "opened in WM Keyboard" else "not opened")
                             working = false
                         }
                     }, enabled = !working) { Text("Add ${slot + 1}") }
@@ -363,6 +365,67 @@ internal fun KeyboardWallpaperEditor(store: SettingsStore) {
         }
         val shown = message ?: last.ifBlank { null }
         shown?.let { BodyText("Last: $it", Modifier.padding(top = 6.dp)) }
+        KeyboardPicturePlaceCard(store)
+    }
+}
+
+/**
+ * 0.17.0 (D220): where the two pictures are (Settings › Keyboard › "Where the keyboard's pictures go", above), what the
+ * last check of that place found, a button to WM Keyboard's All files access when it asks for it and has not got it (the
+ * hidden folder needs it) and, in the hidden folder, Med's own check: a field that opens the keyboard, and "do the keys
+ * show your wallpaper?". No puts the pictures back in Pictures/Liquid Launcher.
+ */
+@Composable
+private fun KeyboardPicturePlaceCard(store: SettingsStore) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val placeText by store.observe(LauncherSettings.KeyboardWallpaperPlaceNow)
+    val check by store.observe(LauncherSettings.KeyboardWallpaperPlaceCheck)
+    val seen by store.observe(LauncherSettings.KeyboardWallpaperHiddenSeen)
+    val place = remember(placeText) { dev.liquid.launcher.core.data.KeyboardPicturePlace.decode(placeText) }
+    var busy by remember { mutableStateOf(false) }
+    var test by remember { mutableStateOf("") }
+    // Read again whenever the check changes (a refused hidden folder says why); a quick question to Android, off the main thread.
+    val allFiles by produceState<Intent?>(null, check) { value = withContext(Dispatchers.IO) { KeyboardWallpaper.allFilesScreen(context) } }
+    Text("Where its pictures are", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp))
+    BodyText(place.describe() + ": keyboard-wallpaper-1.jpg and -2.jpg (choose above, under \"Where the keyboard's pictures go\").", Modifier.padding(top = 4.dp))
+    if (check.isNotBlank()) BodyText(check, Modifier.padding(top = 4.dp))
+    allFiles?.let { intent ->
+        OutlinedButton(onClick = {
+            if (runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) {
+                runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+        }, modifier = Modifier.padding(top = 6.dp)) { Text("WM Keyboard's All files access") }
+    }
+    if (!place.hidden || seen.isNotBlank()) return
+    BodyText(
+        "Check it once, after WM Keyboard has the hidden folder's two themes (step 3 above): tap the field below so WM Keyboard opens. " +
+            "Do the keys show your wallpaper? (After a new wallpaper, or Try it now, WM Keyboard reads the picture from the hidden folder.)",
+        Modifier.padding(top = 8.dp),
+    )
+    OutlinedTextField(
+        value = test,
+        onValueChange = { test = it },
+        singleLine = true,
+        placeholder = { Text("Tap to open the keyboard") },
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+    )
+    Row(Modifier.padding(top = 6.dp)) {
+        OutlinedButton(onClick = {
+            scope.launch {
+                busy = true
+                KeyboardWallpaper.answerHidden(context, store, seen = true)
+                busy = false
+            }
+        }, enabled = !busy) { Text("Yes, keep them hidden") }
+        Spacer(Modifier.width(8.dp))
+        OutlinedButton(onClick = {
+            scope.launch {
+                busy = true
+                KeyboardWallpaper.answerHidden(context, store, seen = false)
+                busy = false
+            }
+        }, enabled = !busy) { Text("No") }
     }
 }
 

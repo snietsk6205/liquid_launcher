@@ -9,6 +9,7 @@ import dev.liquid.launcher.core.common.DebugLog
 import dev.liquid.launcher.core.common.WallpaperTone
 import dev.liquid.launcher.core.common.WallpaperTones
 import dev.liquid.launcher.core.data.LauncherData
+import dev.liquid.launcher.core.data.LayoutSource
 import dev.liquid.launcher.core.data.RotationRules
 import dev.liquid.launcher.core.data.WallpaperLibraryState
 import dev.liquid.launcher.core.data.WallpaperItem
@@ -66,12 +67,22 @@ object Wallpapers {
     fun recent(data: LauncherData, state: WallpaperLibraryState = data.wallpapers.get()): List<WallpaperItem> =
         recentsLayout(data)?.let { WallpaperLibraryOps.recentFor(state, it) } ?: WallpaperLibraryOps.recent(state)
 
-    /** 0.16.0 (D202): the current layout's collection, when each layout has its own and it has one. */
-    fun layoutCollection(data: LauncherData): String? {
-        if (!data.settings.get(LauncherSettings.LayoutsOwnCollection)) return null
-        val layout = data.layouts.state.value.current?.let { data.layouts.find(it) } ?: return null
-        return layout.collection?.takeIf { id -> data.wallpapers.get().collections.any { it.id == id } }
-    }
+    /** The layout the home screen is in, if any. */
+    fun currentLayout(data: LauncherData): dev.liquid.launcher.core.data.SavedLayout? = data.layouts.state.value.current?.let { data.layouts.find(it) }
+
+    /**
+     * 0.17.0 (D219): where the current layout's pictures come from: a collection, a phone folder or a Vault folder (null:
+     * none, or one that was removed or unlinked).
+     */
+    fun layoutSource(data: LauncherData, state: WallpaperLibraryState = data.wallpapers.get()): LayoutSource.Resolved? =
+        LayoutSource.resolve(currentLayout(data)?.source, state)
+
+    /** 0.16.0 (D202): the current layout's collection, when its pictures come from one (0.17.0: its source, D219). */
+    fun layoutCollection(data: LauncherData): String? = (layoutSource(data) as? LayoutSource.Resolved.Collection)?.collection?.id
+
+    /** 0.17.0 (D219): layout [layoutId] takes its pictures from [source] ([dev.liquid.launcher.core.data.LayoutPictures.use]). */
+    fun useForLayout(data: LauncherData, layoutId: String, source: String?): String =
+        dev.liquid.launcher.core.data.LayoutPictures.use(data, layoutId, source)
 
     /**
      * 0.16.0 (D202): how the current layout has picture [id] placed, when it is that layout's own picture (the same picture
@@ -102,10 +113,12 @@ object Wallpapers {
      */
     fun setUpLayout(data: LauncherData, layoutId: String, recents: List<String>) {
         val layout = data.layouts.find(layoutId) ?: return
-        if (data.settings.get(LauncherSettings.LayoutsOwnCollection) && layout.collection == null) {
+        // 0.17.0 (D219): the collection made for it is where its pictures come from.
+        if (data.settings.get(LauncherSettings.LayoutsOwnCollection) && layout.collection == null && layout.source == null) {
             val collection = data.wallpapers.addCollection(layout.name)
             layout.wallpaperId?.let { data.wallpapers.addToCollection(setOf(it), collection.id) }
             data.layouts.setCollection(layout.id, collection.id)
+            data.layouts.setSource(layout.id, LayoutSource.ofCollection(collection.id))
         }
         if (data.settings.get(LauncherSettings.LayoutsOwnRecents)) data.wallpapers.setRecents(layoutId, recents)
     }
@@ -152,6 +165,44 @@ object Wallpapers {
         )
     }
 
+    /**
+     * 0.17.0 (D219): once, at the first start of 0.17.0, after [migrate0160]: each layout's collection (D202) and the
+     * folders it chose (D205) become its one source ([LayoutSource.migrate]); a layout whose automatic changes went
+     * through its chosen folders now goes through its source. The old fields stay in the file (nothing is lost) and each
+     * layout's outcome is logged.
+     */
+    suspend fun migrate0170(data: LauncherData) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val settings = data.settings
+        if (settings.get(LauncherSettings.Migrated0170)) return@withContext
+        val library = data.wallpapers.get()
+        val collections = library.collections.map { it.id }.toSet()
+        val folders = library.folders.map { it.uri }
+        val current = data.layouts.state.value.current
+        val poolSetting = LauncherSettings.WallpaperRotationPool
+        val lines = ArrayList<String>()
+        for (layout in data.layouts.state.value.layouts) {
+            if (layout.source != null) continue
+            // The current layout's live settings are its own; the others' are saved with them.
+            val pool = if (layout.id == current) settings.get(poolSetting) else layout.settings[poolSetting.key]?.removePrefix("s:") ?: poolSetting.default
+            val m = LayoutSource.migrate(layout.collection, layout.folders, pool, collections, folders)
+            data.layouts.setSource(layout.id, m.source)
+            val newPool = m.pool
+            if (newPool != null && newPool != pool) {
+                data.layouts.setSaved(layout.id, poolSetting.key, "s:$newPool")
+                if (layout.id == current) settings.set(poolSetting, newPool)
+            }
+            val what = LayoutSource.resolve(m.source, library)?.let { "the ${it.kind} \"${it.name}\"" } ?: "none"
+            lines += "\"${layout.name}\": $what (${m.note})"
+        }
+        val vaultFolders = library.folders.count { it.vault }
+        settings.set(LauncherSettings.Migrated0170, true)
+        DebugLog.event(
+            "Wallpaper",
+            "0.17.0: where each layout's pictures come from: " + lines.joinToString("; ").ifEmpty { "no layouts" } +
+                if (vaultFolders > 0) "; $vaultFolders linked folder(s) of the work profile are Vault folders now" else "",
+        )
+    }
+
     /** The lock screen gets the home wallpaper too (0.16.0: "The same as the home screen", D203). */
     fun lockToo(data: LauncherData): Boolean = data.settings.get(LauncherSettings.WallpaperLockMode) == "same"
 
@@ -174,8 +225,14 @@ object Wallpapers {
         val bitmap = WallpaperStore.get(context).render(source, useCrop, useParallax)
         source.recycle()
         ColourTiming.mark("wallpaper decoded and placed")
-        val tone = WallpaperTones.fromBitmap(bitmap)
-        val palette = tone?.let { data.paletteFor(it.primary) }
+        // 0.19.0 (D231): the colours were worked out on the main thread, from the full-size picture: Med's log showed the
+        // switch's longest frame (67–156 ms) "getting the new picture ready". Now on a worker; and the picture is handed to
+        // the GPU now (prepareToDraw starts the upload on the render thread), not in the frame that first shows it.
+        val (tone, palette) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            bitmap.prepareToDraw()
+            val tone = WallpaperTones.fromBitmap(bitmap)
+            tone to tone?.let { data.paletteFor(it.primary) }
+        }
         ColourTiming.mark("palette ready (from the picture)")
         return PreparedWallpaper(bitmap, pick, useCrop, useParallax, tone, palette)
     }
@@ -195,18 +252,27 @@ object Wallpapers {
         layout: String? = ownLayout(data),
         /** False when its use was already counted (the wallpaper screen counts it as it shows). */
         markUsed: Boolean = true,
+        /** 0.18.0 (the Slices picker's Home or Both): the lock screen too or not; null: the setting's. */
+        lock: Boolean? = null,
     ): String? {
         val store = WallpaperStore.get(context)
         // 0.16.0 (D207): a video meant for the phone's live wallpaper keeps it (its still is not handed over); anything
         // else replaces it, and the live wallpaper's service is told there is nothing more to play.
         val pickedItem = (prepared.pick as? WallpaperPick.Library)?.item
         val live = pickedItem?.video?.mode == "system"
-        val keepLive = live && VideoWallpapers.isOurLiveWallpaper(context)
-        if (live) VideoWallpapers.writeLiveConfig(context, data, pickedItem) else VideoWallpapers.writeLiveConfig(context, data, null)
-        val error = store.persist(prepared.bitmap, lockToo(data), system = if (keepLive) WallpaperStore.SystemWrite.Never else system)
+        // 0.17.0 (D218): the live wallpaper's file and broadcast off the main thread, timed (the switch away from it is
+        // one of the steps Med's lag could come from).
+        val (keepLive, liveMs) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val t = System.nanoTime()
+            val ours = VideoWallpapers.isOurLiveWallpaper(context)
+            VideoWallpapers.writeLiveConfig(context, data, pickedItem.takeIf { live })
+            (live && ours) to (System.nanoTime() - t) / 1_000_000
+        }
+        if (live || keepLive || liveMs > 20) DebugLog.event("Wallpaper", "live wallpaper: told what to play in $liveMs ms (off the main thread)" + if (live) ", a video for the phone's wallpaper" else ", nothing (a still picture now)")
+        val error = store.persist(prepared.bitmap, lock ?: lockToo(data), system = if (keepLive) WallpaperStore.SystemWrite.Never else system)
         // A folder's picture picked by hand joins the library; one an automatic change used is kept as a saved copy
         // (0.16.0, D206: until then it was not kept at all), so recents, the layouts and Undo work while its folder cannot
-        // be read (Island paused).
+        // be read (the Vault paused).
         val item = when (val pick = prepared.pick) {
             is WallpaperPick.Library -> pick.item.also { if (it.saved && keepFolderPicture) data.wallpapers.promote(it.id) }
             is WallpaperPick.External -> data.wallpapers.importUri(pick.uri, pick.folder, saved = !keepFolderPicture)
@@ -231,11 +297,25 @@ object Wallpapers {
         data.wallpapers.pruneSaved(data.settings.get(LauncherSettings.WallpaperHistory), layouts)
     }
 
-    /** 0.16.0 (D205): the linked folders the current layout uses (all of them when it chose none, as before). */
+    /**
+     * The linked folders the wallpaper strip shows of: 0.17.0 (D219), the current layout's folder when its pictures come
+     * from one, else every linked folder (the phone's and the Vault's), as for a layout without a choice before.
+     */
     fun layoutFolders(data: LauncherData): List<dev.liquid.launcher.core.data.LinkedFolder> {
-        val all = data.wallpapers.get().folders
-        val chosen = data.layouts.state.value.current?.let { data.layouts.find(it) }?.folders ?: return all
-        return all.filter { it.uri in chosen }.ifEmpty { all }
+        val state = data.wallpapers.get()
+        return (layoutSource(data, state) as? LayoutSource.Resolved.Folder)?.let { listOf(it.folder) } ?: state.folders
+    }
+
+    /**
+     * The pictures of a linked folder for automatic changes: as read now, or, when it cannot be read (the Vault paused or
+     * refusing), the saved copies of its pictures used before (D206).
+     */
+    private suspend fun folderPool(data: LauncherData, state: WallpaperLibraryState, folder: dev.liquid.launcher.core.data.LinkedFolder): List<WallpaperPick> {
+        val read = data.wallpapers.readFolder(folder)
+        if (!read.unreachable) return read.images.map { WallpaperPick.External(it.uri, folder.name) }
+        val saved = state.items.filter { it.folder == folder.name }
+        DebugLog.event("Wallpaper", "automatic changes: \"${folder.name}\" cannot be read (${read.reason}), ${saved.size} saved cop${if (saved.size == 1) "y" else "ies"} instead")
+        return saved.map { WallpaperPick.Library(it) }
     }
 
     /** The pictures automatic changes and "Shuffle" choose from. */
@@ -244,16 +324,15 @@ object Wallpapers {
         val items = when (data.settings.get(LauncherSettings.WallpaperRotationPool)) {
             "recent" -> recent(data, state).take(data.settings.get(LauncherSettings.WallpaperHistory))
             "all" -> WallpaperLibraryOps.all(state)
-            // 0.16.0 (D202): the pictures of the current layout's collection (none: its favourites, as before).
-            "collection" -> layoutCollection(data)?.let { WallpaperLibraryOps.inCollection(state, it) }?.takeIf { it.isNotEmpty() }
-                ?: WallpaperLibraryOps.favourites(state)
-            // 0.16.0 (D205): the folders the current layout uses; a folder that cannot be read (Island paused) gives
-            // its saved copies and the library's pictures from it instead.
-            "folders" -> return layoutFolders(data).flatMap { folder ->
-                val read = data.wallpapers.readFolder(folder)
-                if (!read.unreachable) read.images.map { WallpaperPick.External(it.uri, folder.name) }
-                else state.items.filter { it.folder == folder.name }.map { WallpaperPick.Library(it) }
-            }
+            // 0.17.0 (D219): "This layout's pictures": its source, a collection or a folder (the phone's or the Vault's; one
+            // that cannot be read gives its saved copies). None, or an empty collection: its favourites, as before.
+            "collection" -> when (val source = layoutSource(data, state)) {
+                is LayoutSource.Resolved.Folder -> return folderPool(data, state, source.folder)
+                is LayoutSource.Resolved.Collection -> WallpaperLibraryOps.inCollection(state, source.collection.id).takeIf { it.isNotEmpty() }
+                null -> null
+            } ?: WallpaperLibraryOps.favourites(state)
+            // 0.17.0 (D219): every linked folder, the phone's and the Vault's (0.16.0: the ones the layout chose).
+            "folders" -> return state.folders.flatMap { folderPool(data, state, it) }
             else -> WallpaperLibraryOps.favourites(state)
         }
         return items.map { WallpaperPick.Library(it) }

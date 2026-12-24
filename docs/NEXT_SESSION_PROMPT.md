@@ -1,141 +1,124 @@
-# Liquid Launcher: my feedback on 0.11.2 (brief for the next session)
+# Liquid Launcher 0.19.0: smoothness, the Slices picker done right, settings for everything (brief for the next session)
 
-> Status: handled by the session of 2026-11-21 (0.11.3 and 0.12.0, branch `claude/affectionate-sagan-u5it39`), and in
-> the same session Med's feedback on 0.12.0 with his three new requests (live pill, flashcards on the pill, search
-> everything) went into 0.13.0; what was done, what was not and why are in `docs/FABLE_LOG.md`, last two sections.
-> Then Med's questions on 0.13.0 (2026-11-22, branch `claude/confident-planck-nkjqga`, started from 0.13.0) went into
-> 0.13.1: the keyboard's background follows the wallpaper, the line under the clock reimagined, search after a
-> wallpaper change, two speed fixes; see the last section of `docs/FABLE_LOG.md`. The newest code is on that branch,
-> not on `main`.
+Continue Liquid Launcher (repo `snietsk6205/liquid_launcher`). Start from branch **`redesign/liquid` at 0.18.0**
+(released 2026-12-17, build 172, commit `3e0d1b9`; `main` is older). Target: **0.19.0**, shipped as **one version**
+with a report at the end. New decisions start at **D230**.
 
-Continue Liquid Launcher (repo `snietsk6205/liquid_launcher`). Start from `main`: it has everything up to 0.11.2
-(PR #1 merged as `8a9f1ac`). Work on the branch this session gives you. 0.11.2 (build 105) is released and on my
-HONOR 90 Lite (MagicOS). This session is my feedback after using it, with my answers to the last session's questions.
+My phone: HONOR 90 Lite (CRT-NX1), MagicOS, Android 15 (API 35), 1080 × 2388, 60/90 Hz, no root.
 
-## Attached (if I attach them again; the key numbers are copied below)
-1. A screenshot of the search page with the flashcard of the day: its formulas show as plain text (`f_n`, `∫ f_n dμ`).
-2. My debug log of 2026-11-21, 08:06–12:49.
+**Before you write any code, ask me your questions** (one batch). After that I am not watching: when unsure, take the
+most sensible choice, write it in `DECISIONS.md`, and list it in the report.
 
-## Read before coding (max 15 minutes)
-- `docs/FABLE_LOG.md`, last section ("0.11.2, Med's answers on 0.11.1"): what exists, the CI changes and their
-  timings, known limits, questions.
-- `DECISIONS.md` D162–D167, and `CHANGELOG.md` 0.11.2.
-- `docs/05-study-integration.md`: the calendar contract and the `launcher-data` JSON (the flashcard is there).
-- `docs/reference/wallpaper-stoped.wmtheme.json`: my WM Keyboard theme file (its format, for item 5).
-- `tools/typecheck/README.md`: run `fetch.sh` once, then `tc.sh` and `ut.sh` after every change.
+## Read first (max 15 minutes)
+- `docs/OPUS_LOG.md` Entries 23–24, `DECISIONS.md` D221–D229, `CHANGELOG.md` 0.18.0, `THIRD_PARTY.md`.
+- The settings system: `core/settings/.../LauncherSettings.kt` (every setting declared once, in `all` and a
+  section), `SettingsMap.kt` (which page and tab: Layout / Look / Behaviour / More), `feature/settings/.../Pages.kt`
+  (editors and live previews), `SettingsPreviews` hooks set in `app/.../LauncherApp.kt`.
+- The Slices picker: `feature/home/.../SlicesPicker.kt`, `SliceStrip.kt`, the Design lab's size sliders in
+  `LabSlices.kt` (`SliceSizes`).
+- Animations: `AnimationPoses.kt`, `Animations.kt` (`drawerArrivalMs`, `MotionClock`), `AnimationTiles.kt`,
+  `feature/settings/.../AnimationsEditor.kt`.
+- Icons: `core/data/.../IconPacks.kt` (appfilter, iconback/iconmask/iconupon/scale), `IconShapes`, `AppsRepository.kt`.
+- The frame meter: `app/.../FrameMeter.kt` ("Frames:" lines in the debug log, per screen).
+- WM Keyboard's settings, to match their depth: github.com/wasi-master/wmkeyboard (MIT), its settings screens and
+  `AnimationSettings.kt`.
 
-## How we work (unchanged)
-- No local Android build: the proxy blocks dl.google.com. Every compile check is a CI run. The in-app updater reads
-  GitHub's "latest release".
-- No approvals: I am not watching. When unsure, take the most sensible choice, write it under "Questions for Med"
-  in `docs/FABLE_LOG.md`, and continue.
-- Releases: at most 2. A safety release after items 1–3 (0.11.3) and a final release at the end (0.12.0), published
-  only when the head commit message contains `[release]`; never write that marker in any other commit message, not
-  even in its body: the workflow reads the whole message. Each release has its CHANGELOG.md entry.
-- CI: every push builds and runs the unit tests; the emulator test runs for `[release]`, for a message with
-  `[smoke]`, for manual runs and when `feature/redirect/**`, `ci/**` or `.github/workflows/**` changed. So put
-  `[smoke]` in the message when a change to the home screen or search needs the emulator. Run tools/typecheck
-  (`tc.sh`, `ut.sh`) before every push. `ci/smoke.sh` ends with each section's time and its slow waits.
-- No more CI tuning. One rule stays: if a run's system log shows "ANR in" (not responding) again, drop the
-  emulator snapshot cache (boot cold each run, keep the system image cache, then `ci/settle.sh`, then the test).
-- Logs and artifacts: `get_job_logs` with a short tail, or download the job's `logs_url` and the run's artifacts
-  (`smoke-output`: `launcher.log`, `logcat.txt`, screenshots) with curl.
-- Never leave the branch broken. Work in the order below; unfinished items stay on the branch for the next session.
-- Quality bar: no placeholder settings, no fake effects, nothing that does nothing; every visual option gets a live
-  preview. If Android, MagicOS or the keyboard makes something impossible, log why and build the best real
-  alternative.
-- Every new option or feature goes to its right place: the right entry › page › tab in `SettingsMap` (with search
-  keywords), and on the home screen where I would look for it.
-- Calendar contract: do not break it (the `✓ `/`✗ ` titles, `[x]` lines, `— launcher: …` lines after `P2-BLOCK`,
-  `Note: …` events, the `launcher-data` event are read by my evening check-in); extend it only in ways old data
-  still reads. No network calls to Claude. No data loss: migrate, never reset my settings, layouts, tags, themes or
-  flashcard progress. Keep everything smooth on a mid-range phone and measure with the frame meter.
-- Context: keep reads short (grep and line ranges, not whole files). If you get close to the limit, stop at a clean
-  point, push, and write the exact next step at the end of this file.
+## Rules that still hold (from the redesign brief)
+- Don't break what works: the hidden widget trick (Med HQ), the Liquid Vault integration, existing settings and data
+  sources, and what each Study-sheet action does today.
+- Leave my data alone: no new network permissions; never write to my Google Calendar, Drive or Gmail.
+- Every library and every piece of ported code goes in `THIRD_PARTY.md` with its licence and copyright line; check
+  each ported file's header.
+- Accessibility: touch targets of at least 48 dp; content descriptions on icon-only buttons; text contrast of at least
+  4.5:1 over glass, with a darker tint behind text when the wallpaper is bright.
+- Springs and motion that follow the finger; every new choice is a setting with a live preview, declared once.
 
-## My answers to the last questions (2026-11-21)
-- Search: "Keyboard slides with the pill" (the launcher drives the keyboard's slide).
-- Keyboard: all four: search-friendly typing, ask for it during the swipe, a matching keyboard theme, a Liquid tool
-  in the keyboard.
-- Flashcards: "A small deck with repeats".
-- Math: "Claude writes LaTeX, rendered".
+## How we work
+- A local build works in the cloud container: `./gradlew -q --continue testDebugUnitTest :app:assembleRelease`.
+  CI runs the emulator tests: put `[smoke]` in a commit message to run them, `[release]` to publish. Never push while
+  a release run is going (it cancels it). The 11b library check is flaky on a slow emulator; re-run only the failed
+  job (`gh api -X POST repos/snietsk6205/liquid_launcher/actions/runs/<id>/rerun-failed-jobs`).
+- Signing is set up: the four `SIGNING_*` secrets are in the repo (checked with keytool); CI signs with my Liquid Vault
+  key through key rotation.
+- Measure before and after. The emulator's frame numbers only compare builds with each other, never with the phone.
+- Update `CHANGELOG.md`, `DECISIONS.md`, `docs/OPUS_LOG.md` and `THIRD_PARTY.md` as you go.
 
-## What to do, in this order
+## The work, in this order
+Each step is a gate: finish it, build, test, note it in the log, then go on. If time runs out, stop between steps.
 
-### 1. The clock shows the wrong time for some seconds after I unlock (bug)
-Cause found by the last session: every home clock and timer uses `rememberMinuteTick()`
-(`feature/home/.../Clock.kt`), a coroutine `delay` to the next minute. That delay counts uptime, which stops in deep
-sleep, so after the screen was off the old minute stays until the rest of the delay has run. Users: `Clocks.kt`,
-`PillStudy.kt`, `Widgets.kt`, `SearchStudy.kt`, `CalendarWidget.kt`, `HomeGrid.kt`. Fix: one shared time source,
-read from the wall clock and refreshed on screen on / unlock, on resume, on `ACTION_TIME_TICK`, `TIME_SET` and
-`TIMEZONE_CHANGED`, with the minute delay kept only as a backup. A unit test for the timing; log a line when the
-shown minute was behind at a refresh (how far).
+### 1. Smoothness first (measure, then fix)
+My debug log from 0.18.0 (material LETTERPRESS (PAPER), frost blur 5, 90 Hz):
 
-### 2. Search: the keyboard slides with the pill, and the pill's size
-- From my log: the keyboard opened at 933 px every time and the field waited at 933 px, but the keyboard started 616,
-  227, 518, 201 and 724 ms after search opened, and 3 of 6 times it had to be asked again ("no keyboard yet, asking
-  again"). So the pill sits above an empty gap until the keyboard arrives.
-- Build what I chose: the launcher drives the keyboard's slide (`WindowInsetsControllerCompat
-  .controlWindowInsetsAnimation` for the IME), in step with the search transition, and asks for the keyboard as
-  soon as the swipe towards search starts. If the keyboard or MagicOS refuses or cancels the control, fall back to
-  "the pill rides on the keyboard" (never above it, `max(nav, ime)`). Log each opening: which path, when the
-  keyboard started, where the pill and the keyboard were. Keep `KeyboardLine` (`core/common`) for the height.
-  Today's code: `SearchOverlay.kt` (`SearchKeyboard`, `KeyboardWatch`), `HomeController.searchFieldLine`.
-- New settings, with a live preview: the search pill's height, its width, and the gap above the keyboard.
+| Screen | Late frames | Average frame | Notes |
+|---|---|---|---|
+| Home | 30–46 % | 42–65 ms | `sync` 13–19 ms, GPU 9–20 ms, worst 325 ms |
+| Drawer, letter area | 30–37 % | 42–51 ms | input and composing 3.5–6 ms |
+| Drawer | 7–25 % | 32–45 ms | |
+| Search | 5–17 % | 23–36 ms | |
+| Wallpaper switch | | | longest frame 67–156 ms "getting the new picture ready"; 257 ms in the transition once |
+| Sand transition | | 18–23 ms | thinned itself to one grain in four |
 
-### 3. Recents: my launcher and HONOR's fight for a moment
-From my log: leaving recents, HONOR's home shows, then "redirect in 80 ms", and my launcher is drawn 200–250 ms
-after the trigger; once "system launcher appeared, home screen visible, redirect in 260 ms" and drawn 401 ms after.
-That swap is what I see. Make it shorter and hide it: check whether the 80 and 260 ms waits can be shorter without
-breaking the recents checks (CI checks 4, 4b, 5, 5b, 5c run on every `feature/redirect` change); make my launcher's
-arrival one smooth transition over HONOR's home instead of a cut; keep "the launcher's last picture" fresh after the
-drawer, search or keyboard closes, so it can be used. Measure with the "launcher drawn … after trigger" lines.
+At 90 Hz a frame has 11 ms. `sync` that high usually means textures uploaded every frame (a bitmap redrawn or
+re-created per frame, a layer invalidated, the letterpress/paper material, the frost blur). Find the real causes with
+the frame meter's breakdown and the `FrameCost` labels, fix the biggest ones, and report before/after per screen.
 
-Then release 0.11.3 (CI green, `[release]` only on that commit).
+### 2. Restart timer (my point 8)
+A setting to restart the launcher regularly: off (default) / every 6, 12 or 24 h / every night at a time I choose.
+Only while the screen is off and the launcher is not in front, never during a transition or while something is open.
+Nothing must be lost (state is saved), and the redirect's accessibility service must come back by itself: check it
+does on Android 15 and say so in the log. Log each restart ("restart: …").
 
-### 4. Pending from 0.11.2
-- "Still glass in motion" waits for my Speed check log (Settings → Diagnostics → Speed check). If I attach it,
-  follow the last FABLE_LOG entry's "Exact next step"; if not, leave it.
-- I still owe the test photo (Settings → Study companion → More) and a search log; ask again under "Questions for
-  Med" if they are not attached.
+### 3. The Slices picker, done right (my points 1–4)
+What I see now (screenshots):
+- The colour chips (All, Red, Orange, Yellow, Green…) sit at the top, with their names.
+- Tapping the middle wallpaper opens a sheet: Apply to (Home / Lock / Both), Transition (Random, Liquid, Ripple, …),
+  Speed (Fast / Standard / Slow), Apply. The sheet's dark purple text over light blurred glass is hard to read: it
+  fails the 4.5:1 rule.
+- Behind the slices there is a large blurred copy of the wallpaper.
+- The Design lab (Settings › Diagnostics) has sliders for Slice height (55 % of the screen), Collapsed width (64 dp),
+  Open width (70 %), Skew (24 dp), Spacing (0 dp), but the real picker has none.
 
-### 5. My keyboard and the launcher (WM Keyboard, https://github.com/wasi-master/wmkeyboard)
-It is written in Kotlin and Compose. It has a toolbar of tools you drag onto it, clipboard history, a theme editor
-with Material You and theme files that export, automation intents (Tasker can switch its layouts, modes and
-languages) and a plugin API (Lua plugins, addon repositories). Read its docs for each point before building it.
-- Search-friendly typing: search asks for no autocorrection on app names and a Search/Go key. If its automation
-  intents allow it, a setting that switches it to a layout made for search while search is open and back after.
-- A matching keyboard theme: export a `.wmtheme.json` (format: `docs/reference/wallpaper-stoped.wmtheme.json`) in
-  the launcher's current colours and glass, to save or share, with a preview. Check that the keyboard can import a
-  theme file; if it cannot, log it and do not ship a button that does nothing.
-- A Liquid tool in the keyboard: an entry point in the launcher that opens search with text, or asks Claude with it
-  (an exported intent, and "Liquid" in the text selection menu through `ACTION_PROCESS_TEXT`); and, if its plugin
-  API allows opening another app, a plugin in `integrations/wmkeyboard/` with install steps for me.
+What I want:
+1. **Colour filter at the bottom**, as colour dots only (no "Orange", "Red" names), styled like every other button
+   by the Theme lab (same glass, shape, accent).
+2. **A round settings button at the bottom right** (a round glass button with a gear, like Obsidian's floating
+   button). It opens the picker's controls: everything the Design lab has, plus the strip's position (x and y),
+   curve and wobble, and what the apply sheet had (Home/Lock/Both, transition, speed). These are real settings: they
+   are saved, also shown in Settings › Wallpaper, with a live preview.
+3. **Tap a wallpaper = it changes at once, with a transition.** Which transition comes from a setting (in the gear
+   panel and in Settings): one fixed transition / my own list played in order / my list shuffled / random from all.
+   I pick the list's transitions myself. **Long press = adjust and position it** (the existing Place step: move,
+   zoom), then apply.
+4. **The blur behind the picker is off by default** (a setting, with its strength and dim, if I want it back).
 
-### 6. Flashcards: a small deck with repeats
-- Today: Claude writes one card a day into the `launcher-data` event (`"flashcard": {"module", "q", "a"}`); Wrong
-  adds a calendar note "flashcard wrong <module>: <question>" for my evening check-in; Right only hides it for the
-  day (`StudyCalendar.answerCard`, `SearchStudy.FlashcardCard`).
-- Build: `launcher-data` may hold `"flashcards": [{"id", "module", "q", "a"}, …]`; the single `"flashcard"` still
-  reads as a one-card deck. Cards are kept in a local deck (new ones added, never lost when a new event comes).
-  Repeats: wrong comes back tomorrow; right waits longer each time (1, 3, 7, 14, 30 days). Search shows the first
-  card due and how many more are due, and "All done for today" at the end. Every wrong answer still writes its
-  `Note:` for the check-in. Migrate today's "answered" state.
-- Update `docs/05-study-integration.md`, and write me the exact text to paste into my study plan doc and my
-  assistant's instructions, so Claude writes `flashcards` with LaTeX (item 7).
+### 4. Settings for everything (my point 7)
+I told you before: everything must be controllable in Settings, as detailed as WM Keyboard's. Today Settings ›
+Wallpaper › Look has one setting. For each area below, turn every number that the code fixes (sizes, positions, speeds,
+curves, colours, blur, thickness, spacing) into a setting with a live preview, grouped like WM Keyboard's pages. Keep
+the current look as the default.
 
-### 7. Math on cards: Claude writes LaTeX, the launcher draws it
-- Claude writes `$…$` inline and `$$…$$` on its own line, in questions and answers. The launcher draws them offline,
-  with no web page: real subscripts and superscripts, fractions, roots, integrals, sums and limits with their
-  bounds, Greek letters, arrows, ∞, ℝ (`\mathbb`), `\text`. Text without `$` shows as today.
-- Choose between a maintained Android LaTeX library (check its licence, its size in the APK, Compose use) and a
-  small renderer of that subset in Compose; pick by how my measure theory cards look. Unit tests for the parsing,
-  and one emulator check with a formula card (`[smoke]`).
+- **Wallpaper picker**: covered in step 3.
+- **Drawer and animations** (my point 6): the drawer's app animations are far too fast: today the whole motion is
+  done by the time the drawer is 94 % open (`drawerArrivalMs`). Make the default slower, and add how much of the swipe
+  the motion takes, the stagger between apps, the curve, and the same for tab changes. Also the grid: columns,
+  spacing, label size and lines.
+- **Icons**: thin line packs (Arcticons) are nearly invisible on my wallpaper: add line thickness (thicken the icon's
+  shape, not just scale it), colour/tint, shadow or outline, and size. Packs whose icons have a background look like
+  hard squares with no way to change them: apply the launcher's icon shape (and corner radius) to icon-pack icons
+  too, with a background plate option (none / shape / glass). Per-app overrides keep working.
+- **Home screen and glass**: clock (size, font weight, colour, position), date line, the event line, the pill, the
+  dock/grid, and the glass (thickness, tint, blur, edge light).
 
-Then release 0.12.0 at the end.
+If one area can't be finished, finish the others and say what is left.
 
-## End of the session
-The last push includes the final `[release]` with its CHANGELOG entry and a FABLE_LOG entry: the version released,
-each item above done / partly done / not started, known bugs, "Questions for Med", and the exact next step. Then
-open a PR from your branch into `main` titled "Merge 0.12.x into main" and tell me to merge it with "Create a
-merge commit" (a squash or rebase merge would publish again). Don't merge it yourself.
+## Not in this session
+- The minimal Study sheet: a separate session.
+- Settings depth for search, folders, widgets and the calendar: list what they would need in the report, for later.
+
+## At the end
+Release **0.19.0** (`[release]` commit, all checks green), send me the APK, and write a report:
+- dropped frames per screen, before (the table above) and after, on the emulator, with what I should measure on the
+  phone;
+- APK size change;
+- every setting added (key, default, where it is);
+- what was not done and why, and the questions for me.

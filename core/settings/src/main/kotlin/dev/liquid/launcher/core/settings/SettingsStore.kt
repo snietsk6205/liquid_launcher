@@ -141,13 +141,21 @@ class SettingsStore internal constructor(
         }
     }
 
+    private val writing = java.util.concurrent.atomic.AtomicInteger()
+
+    /** 0.19.0 (D232): writes still on their way to the file (the restart timer waits for none to be left). */
+    val writesPending: Boolean get() = writing.get() > 0
+
     private fun persist(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         val store = dataStore ?: return
+        writing.incrementAndGet()
         scope.launch {
             try {
                 store.edit { block(it) }
             } catch (e: Exception) {
                 DebugLog.error("Settings", "write failed: $e")
+            } finally {
+                writing.decrementAndGet()
             }
         }
     }

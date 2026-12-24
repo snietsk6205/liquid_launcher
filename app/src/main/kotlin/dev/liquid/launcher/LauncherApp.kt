@@ -72,6 +72,10 @@ class LauncherApp : Application() {
         SettingsPreviews.sections = HomePreviews.sections
         SettingsPreviews.provider = { sectionId -> HomeSectionPreview(sectionId) }
         SettingsPreviews.themeLab = { onBack -> dev.liquid.launcher.feature.home.ThemeLab(onBack) }
+        SettingsPreviews.designLab = { tab, onBack -> dev.liquid.launcher.feature.home.DesignLab(onBack, tab) }
+        SettingsPreviews.animationTile = { kind, option, speed, replay, accent, ink, modifier ->
+            dev.liquid.launcher.feature.home.AnimationTile(kind, option, speed, replay, accent, ink, modifier)
+        }
 
         // 0.16.1: what the start costs on the main thread (it is shared with the redirect), measured before anything
         // is moved off it: one line per start in the debug log.
@@ -96,8 +100,12 @@ class LauncherApp : Application() {
             data.wallpapers.migrate(wallpaper.legacyHistoryDir, wallpaper.currentFile)
             // 0.16.0 (D202, D203): each layout's own wallpaper, recents and collection; the lock screen's choice. Once.
             dev.liquid.launcher.feature.home.Wallpapers.migrate0160(this@LauncherApp, data)
+            // 0.17.0 (D219): each layout's collection and folders become its one picture source. Once.
+            dev.liquid.launcher.feature.home.Wallpapers.migrate0170(data)
         }
         data.apps.start()
+        // 0.19.0 (D232): the restart timer (the log of before a restart comes back here, the next look is planned).
+        RestartTimer.onStart(this)
         watchScreen()
         // 0.13.1 (D180): the wallpaper behind WM Keyboard's keys follows every wallpaper the launcher shows (when on).
         dev.liquid.launcher.feature.settings.KeyboardWallpaper.start(this, settings, appScope)
@@ -120,6 +128,12 @@ class LauncherApp : Application() {
                 if (intent.action != android.content.Intent.ACTION_SCREEN_OFF) return
                 // A wallpaper still waiting to be handed to the system goes now: nobody is looking.
                 wallpaper.flushSystemWrite()
+                // 0.19.0 (D232): a restart that is due happens now, if nothing is in the way (a moment later, so the
+                // activity has stopped and the wallpaper's hand-over is on its way).
+                appScope.launch {
+                    kotlinx.coroutines.delay(1500)
+                    RestartTimer.check(this@LauncherApp, "the screen went off")
+                }
                 if (settings.get(LauncherSettings.WallpaperRotation) == "off") return
                 val pending = goAsync()
                 appScope.launch(kotlinx.coroutines.Dispatchers.Default) {
@@ -134,13 +148,13 @@ class LauncherApp : Application() {
             }
         }
         registerReceiver(receiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF), android.content.Context.RECEIVER_NOT_EXPORTED)
-        // 0.16.0 (D205): Island's or Insular's work profile paused, back or unlocked: folders of it are read again.
+        // 0.16.0 (D205): the work profile (0.17.0: Liquid Vault's) paused, back or unlocked: its folders are read again.
         val profile = object : android.content.BroadcastReceiver() {
             override fun onReceive(context: android.content.Context, intent: android.content.Intent) {
                 when (intent.action) {
-                    android.content.Intent.ACTION_MANAGED_PROFILE_AVAILABLE -> dev.liquid.launcher.core.data.IslandProfile.changed("back (not paused)")
-                    android.content.Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE -> dev.liquid.launcher.core.data.IslandProfile.changed("paused")
-                    android.content.Intent.ACTION_MANAGED_PROFILE_UNLOCKED -> dev.liquid.launcher.core.data.IslandProfile.changed("unlocked")
+                    android.content.Intent.ACTION_MANAGED_PROFILE_AVAILABLE -> dev.liquid.launcher.core.data.WorkProfile.changed("back (not paused)")
+                    android.content.Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE -> dev.liquid.launcher.core.data.WorkProfile.changed("paused")
+                    android.content.Intent.ACTION_MANAGED_PROFILE_UNLOCKED -> dev.liquid.launcher.core.data.WorkProfile.changed("unlocked")
                 }
             }
         }

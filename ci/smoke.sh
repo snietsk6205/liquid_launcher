@@ -8,9 +8,10 @@
 # they always ran. Each part starts the same way (install, accessibility, first start, the redirect's warm-up) and
 # then runs its blocks:
 #   redirect  1 to 7b (redirect, recents, screen off, Settings, glass benchmark), 14c letter index, 12b another app's
-#             widget and the updates screen, 15 and 16 (shaders)
+#             widget and the updates screen, 15 and 16 (shaders), 20 the restart timer's restart (0.19.0)
 #   drawer    8b What's new, the drawer, 9c thirty tags, 9d picking (uses 9c's tags), search, the home menu, the
-#             wallpaper screen, edit mode, the Today panel on a fresh install; 11b the wallpaper library (0.16.0)
+#             wallpaper screen, edit mode, the Today panel on a fresh install; 11b the wallpaper library (0.16.0);
+#             19 the frame bench with Med's theme (0.19.0)
 #   study     14b to 14g (each uses the test calendar 14b makes), 14h the board camera, 18 the calendar from the
 #             clock's date (0.16.0; shows 14b's events), 17 speed check (its study hub step needs the study companion
 #             14b switches on)
@@ -18,11 +19,12 @@ set -u
 
 PART=${1:-all}
 case "$PART" in
-  all)      BLOCKS="redirect settings drawer library study calendar index widget shaders speed" ;;
-  redirect) BLOCKS="redirect settings index widget shaders" ;;
-  drawer)   BLOCKS="drawer library" ;;
+  all)      BLOCKS="redirect settings drawer library bench study calendar index widget shaders restart speed" ;;
+  redirect) BLOCKS="redirect settings index widget shaders restart" ;;
+  drawer)   BLOCKS="drawer library bench" ;;
   study)    BLOCKS="study calendar speed" ;;
-  *) echo "smoke.sh: unknown part '$PART' (all, redirect, drawer or study)"; exit 2 ;;
+  restart15) BLOCKS="restart" ;;
+  *) echo "smoke.sh: unknown part '$PART' (all, redirect, drawer, study or restart15)"; exit 2 ;;
 esac
 
 PKG=dev.liquid.launcher
@@ -520,6 +522,35 @@ for screen in "" setup diagnostics log updates; do
 done
 
 clear_anr
+section "7.0 Transition shaders compile (0.18.0: the gl-transitions ports and shatter)"
+if wait_log "transition shaders ready" 10; then
+  line=$(grep -o "transition shaders ready: .*" "$LOG" | tail -1)
+  case "$line" in
+    *failed*) fail "every transition shader compiles: $line" ;;
+    *) pass "every transition shader compiles: $line" ;;
+  esac
+else
+  note "no transition shader line in the log yet"
+fi
+
+clear_anr
+section "7a. Design lab (0.18.0): each tab draws and stays up"
+for tab in slices parts; do
+  adb shell am start --activity-clear-task -n "$SETTINGS_ACTIVITY" --es screen "designLab:$tab" >/dev/null
+  if wait_top "SettingsActivity" 8; then pass "design lab '$tab' opens"; else fail "design lab '$tab' opens"; fi
+  # The sheet rises and the strip rolls in: give the springs and the shaders time, then look.
+  sleep 4
+  clear_anr
+  adb exec-out screencap -p > "$OUT/04-designlab-$tab.png" 2>/dev/null || true
+  # The emulator draws in software: the glass's first frames can take seconds there (run 166: 3 to 5 s). A second look.
+  sleep 8
+  clear_anr
+  adb exec-out screencap -p > "$OUT/04-designlab-$tab-12s.png" 2>/dev/null || true
+  if wait_top "SettingsActivity" 3; then pass "design lab '$tab' still up after 12 s"; else fail "design lab '$tab' still up after 12 s"; fi
+done
+grep -E "Lab|Liquid" "$LOG" | tail -8 | sed 's/^/        /'
+
+clear_anr
 section "7b. Glass benchmark runs through all three quality tiers"
 adb shell am start --activity-clear-task -n "$SETTINGS_ACTIVITY" --es screen glass >/dev/null
 wait_top "SettingsActivity" 8 || fail "glass benchmark opens"
@@ -806,7 +837,9 @@ if on_screen 11-menu "Wallpaper" exact && on_screen 11-menu "Layouts" exact; the
 if tap_text 11-menu "Wallpaper" exact; then
   wait_screen 11-strip "Library and more" 6 exact || true
   peek 11-strip
-  if on_screen 11-strip "Library and more" exact && on_screen 11-strip "Shuffle" exact; then pass "home menu opens the wallpaper strip"; else fail "home menu opens the wallpaper strip"; fi
+  if on_screen 11-strip "Library and more" exact && on_screen 11-strip "Shuffle" exact; then pass "home menu opens the wallpaper picker"; else fail "home menu opens the wallpaper picker"; fi
+  # 0.18.0 (Phase 4): the picker is Slices by default.
+  if grep -q "Slices picker:" "$LOG"; then pass "the picker is Slices: $(grep -o 'Slices picker: [^)]*)' "$LOG" | tail -1)"; else fail "the home menu's Wallpaper opens the Slices picker"; fi
   if tap_text 11-strip "Library and more" exact; then
     wait_screen 11-wallpaper "Recent" 6 exact || true
     peek 11-wallpaper
@@ -1342,6 +1375,9 @@ if AREAS=$(python3 ci/find_text.py "$OUT/14c-areas.xml" "Letter areas" exact bou
   if [ "$(grep -c "letter area: swiped from" "$LOG" || true)" -gt "$AREA_LINES" ]; then
     pass "a swipe from a letter area drives the letters"
     grep "letter area: swiped from" "$LOG" | tail -1 | sed 's/^/        /'
+    # 0.19.0 (D230): what the swipe cost, to compare two builds (the emulator's numbers, never the phone's).
+    sleep 1
+    grep "Frames:.*letter area" "$LOG" | tail -1 | sed 's/^.*Frames: /        FRAMES /'
   else
     fail "a swipe from a letter area drives the letters"
   fi
@@ -1632,6 +1668,190 @@ wait_until 8 resting || true
 if resting; then pass "the video rests while the home screen is away"; else fail "the video rests while the home screen is away"; fi
 adb shell input keyevent KEYCODE_HOME
 sleep 1
+
+# 0.18.0: the home menu opens the Slices picker by default; "strip" asks for the strip whatever the setting says.
+# 0.17.0 (D218): from the video wallpaper to a still picture of the wallpaper strip, the switch Med saw freeze. It is
+# timed in the debug log ("Wallpaper switch (strip, from a video): ... longest frame ..."). The emulator draws and
+# decodes in software, so its numbers only compare one build with another, never with the phone.
+section "11d. From a video to a picture: the switch timed"
+SWITCH0=$(grep -c "Wallpaper switch (strip, from a video)" "$LOG" || true)
+switched() { [ "$(grep -c "Wallpaper switch (strip, from a video)" "$LOG" || true)" -gt "$SWITCH0" ]; }
+wait_log "video wallpaper: playing" 10 || true
+adb shell am start -n "$HOME_ACTIVITY" --es dev.liquid.launcher.OPEN strip >/dev/null 2>&1
+wait_screen 11d-strip "Strip picture" 8 || true
+# Let the strip settle before tapping (run 151: a tap on a strip still rising missed).
+sleep 1.5
+dump 11d-strip
+if tap_text 11d-strip "Strip picture"; then
+  wait_until 15 switched || true
+  if switched; then
+    pass "a still picture after a video wallpaper: the switch is timed"
+    grep "Wallpaper switch (strip, from a video)" "$LOG" | tail -1 | sed 's/^/        /'
+    grep -E "video wallpaper: (player|stopped)|live wallpaper: told" "$LOG" | tail -3 | sed 's/^/        /'
+  else
+    fail "a still picture after a video wallpaper: the switch is timed"
+    grep -E "Wallpaper" "$LOG" | tail -8 | sed 's/^/        /'
+  fi
+else
+  fail "the wallpaper strip shows its still pictures (Strip picture)"
+  python3 ci/describe_ui.py "$OUT/11d-strip.xml" 30 | sed 's/^/        /'
+fi
+adb shell input keyevent KEYCODE_HOME
+sleep 1
+# 0.17.0 (D219): the library's three sources and its one "+". Library, Folders and Vault head the Pictures tab; the "+"
+# tile opens a small menu with the four ways in; Folders and Vault offer to link one. Nothing is linked here (the folder
+# picker is a system screen, and Liquid Vault is not on the emulator): linking is tested on the phone.
+section "11e. The library's sources and its one +"
+# Run 160: 11d ends with Home, and the redirect brings the launcher back a second later, as a Home press that closes
+# whatever was just opened (the strip, there). The home screen is brought forward and left to settle first, and the
+# strip asked for again on a second try.
+settle_home() {
+  adb shell am start -n "$HOME_ACTIVITY" >/dev/null 2>&1
+  wait_screen "$1" "Search" 8 exact || true
+  sleep 2
+}
+settle_home 11e-home
+for try in 1 2; do
+  adb shell am start -n "$HOME_ACTIVITY" --es dev.liquid.launcher.OPEN wallpaper >/dev/null 2>&1
+  wait_screen 11e-strip "Library and more" 8 exact || true
+  sleep 1.5
+  dump 11e-strip
+  tap_text 11e-strip "Library and more" exact || true
+  wait_screen 11e-lib "Apply" 8 exact || true
+  if on_screen 11e-lib "Apply" exact; then break; fi
+  note "the wallpaper screen did not open from the strip (try $try)"
+done
+if on_screen 11e-lib "Library" exact && on_screen 11e-lib "Folders" exact && on_screen 11e-lib "Vault" exact; then
+  pass "the library shows its three sources: Library, Folders, Vault"
+else
+  fail "the library shows its three sources: Library, Folders, Vault"
+  python3 ci/describe_ui.py "$OUT/11e-lib.xml" 30 | sed 's/^/        /'
+fi
+if tap_text 11e-lib "Add" exact; then
+  wait_screen 11e-add "Vault folder" 6 exact || true
+  if on_screen 11e-add "Photos & videos" exact && on_screen 11e-add "Files" exact && on_screen 11e-add "Link a folder" exact && on_screen 11e-add "Vault folder" exact; then
+    pass "one + opens the four ways in: Photos & videos, Files, Link a folder, Vault folder"
+  else
+    fail "one + opens the four ways in: Photos & videos, Files, Link a folder, Vault folder"
+    python3 ci/describe_ui.py "$OUT/11e-add.xml" 30 | sed 's/^/        /'
+  fi
+  # Back closes the menu only.
+  adb shell input keyevent KEYCODE_BACK
+  wait_gone 11e-add "Link a folder" 6 exact || true
+else
+  fail "the library's + tile (Add)"
+  python3 ci/describe_ui.py "$OUT/11e-lib.xml" 30 | sed 's/^/        /'
+fi
+dump 11e-back
+tap_text 11e-back "Vault" exact || true
+wait_screen 11e-vault "+ Vault folder" 6 exact || true
+if on_screen 11e-vault "+ Vault folder" exact; then
+  pass "Vault lists the Vault's folders and offers + Vault folder"
+else
+  fail "Vault lists the Vault's folders and offers + Vault folder"
+  python3 ci/describe_ui.py "$OUT/11e-vault.xml" 30 | sed 's/^/        /'
+fi
+tap_text 11e-vault "Folders" exact || true
+wait_screen 11e-folders "+ Folder" 6 exact || true
+if on_screen 11e-folders "+ Folder" exact; then
+  pass "Folders lists the phone's folders and offers + Folder"
+else
+  fail "Folders lists the phone's folders and offers + Folder"
+  python3 ci/describe_ui.py "$OUT/11e-folders.xml" 30 | sed 's/^/        /'
+fi
+grep -E "Wallpaper.*(\+ Vault folder|\+ Folder|0\.17\.0: where each layout)" "$LOG" | tail -2 | sed 's/^/        /'
+adb shell input keyevent KEYCODE_HOME
+sleep 1
+# 0.17.0 (D220): where the keyboard's pictures go. WM Keyboard is not on the emulator, but Settings writes both pictures
+# as soon as "Your wallpaper behind the keys" is on, so the moves are real: Pictures/Liquid Launcher, hidden from
+# galleries (a .nomedia; what Android then lists as photos is noted: the phone repeats the test with WM Keyboard),
+# another folder of Pictures (the old pictures deleted), and back.
+section "11f. Where the keyboard's pictures go"
+# As in 11e: the redirect's late return after Home must not land on Settings.
+settle_home 11f-home
+KB_DIR="/sdcard/Pictures/Liquid Launcher"
+KB_HIDDEN="/sdcard/Pictures/.Liquid Launcher"
+KB_OTHER="/sdcard/Pictures/Keyboard"
+# kb_files <dir> : the keyboard's pictures in <dir>, on one line.
+kb_files() { adb shell "ls -a '$1' 2>/dev/null" | tr -d '\r' | grep -E "^keyboard-wallpaper-[12]\.jpg$" | sort | tr '\n' ' '; }
+# kb_photos <relative path> : how many of the keyboard's pictures there Android lists as photos (what galleries read).
+kb_photos() {
+  adb shell "content query --uri content://media/external/images/media --projection _display_name --where \"relative_path='$1' AND _display_name LIKE 'keyboard-wallpaper-%'\"" 2>/dev/null | grep -c "Row:" || true
+}
+# kb_rows <relative path> : the keyboard pictures' rows among all files there, with their media type (1: a photo, 0: none).
+kb_rows() {
+  adb shell "content query --uri content://media/external/file --projection _display_name:media_type --where \"relative_path='$1' AND _display_name LIKE 'keyboard-wallpaper-%'\"" 2>/dev/null | tr -d '\r' | sed 's/^Row: [0-9]* //' | tr '\n' ';'
+}
+# kb_page <name> <key> : Settings › Keyboard › Look, at the row of <key>.
+kb_page() {
+  adb shell am start --activity-clear-task -n "$SETTINGS_ACTIVITY" --es screen "page:keyboard:look:$2" >/dev/null 2>&1
+  wait_screen "$1" "Where the keyboard's pictures go" 10 exact || true
+}
+# kb_place <name> <option> <log pattern> : chooses <option> under "Where the keyboard's pictures go", waits for the move.
+kb_place() {
+  kb_page "$1" keyboard.wallpaperPlace
+  if tap_text "$1" "Where the keyboard's pictures go" exact; then
+    wait_screen "$1-dlg" "$2" 6 exact || true
+    tap_text "$1-dlg" "$2" exact || note "the option \"$2\" could not be tapped"
+    wait_log "$3" 15
+  else
+    note "the row \"Where the keyboard's pictures go\" could not be tapped"
+    python3 ci/describe_ui.py "$OUT/$1.xml" 30 | sed 's/^/        /'
+  fi
+}
+kb_page 11f-page keyboard.wallpaper
+if tap_text 11f-page "Your wallpaper behind the keys" exact; then
+  wait_log "both pictures written in Pictures/Liquid Launcher" 15
+else
+  note "the switch \"Your wallpaper behind the keys\" could not be tapped"
+fi
+NOW=$(kb_files "$KB_DIR")
+if echo "$NOW" | grep -q "keyboard-wallpaper-1.jpg keyboard-wallpaper-2.jpg"; then
+  pass "the keyboard's two pictures are written in Pictures/Liquid Launcher"
+else
+  fail "the keyboard's two pictures are written in Pictures/Liquid Launcher (found: ${NOW:-nothing})"
+fi
+note "Android lists $(kb_photos 'Pictures/Liquid Launcher/') of them as photos (galleries show them)"
+# Hidden (D220): Pictures/.Liquid Launcher, made through the file system. WM Keyboard is not on the emulator, so nothing
+# refuses the move; what is checked is what galleries see.
+kb_place 11f-hide "Hidden from galleries" "test of the hidden folder"
+NOW=$(kb_files "$KB_HIDDEN")
+OLD=$(kb_files "$KB_DIR")
+if echo "$NOW" | grep -q "keyboard-wallpaper-1.jpg keyboard-wallpaper-2.jpg" && [ -z "$OLD" ]; then
+  pass "hidden from galleries: the pictures move to Pictures/.Liquid Launcher, the visible ones are deleted"
+else
+  fail "hidden from galleries: the pictures move to Pictures/.Liquid Launcher, the visible ones are deleted (hidden: ${NOW:-nothing}; visible: ${OLD:-nothing})"
+fi
+PHOTOS=$(kb_photos 'Pictures/.Liquid Launcher/')
+if [ "$PHOTOS" = "0" ]; then
+  pass "hidden from galleries: Android lists none of the hidden pictures as photos, so no gallery shows them"
+else
+  fail "hidden from galleries: Android lists none of the hidden pictures as photos (it lists $PHOTOS)"
+fi
+note "the hidden pictures among all files: $(kb_rows 'Pictures/.Liquid Launcher/')"
+kb_place 11f-move "Another folder…" "pictures' place: now Pictures/Keyboard"
+NOW=$(kb_files "$KB_OTHER")
+OLD=$(kb_files "$KB_HIDDEN")
+if echo "$NOW" | grep -q "keyboard-wallpaper-1.jpg keyboard-wallpaper-2.jpg" && [ -z "$OLD" ]; then
+  pass "another folder: the pictures move to Pictures/Keyboard, the hidden ones are deleted"
+else
+  fail "another folder: the pictures move to Pictures/Keyboard, the hidden ones are deleted (new: ${NOW:-nothing}; hidden: ${OLD:-nothing})"
+fi
+adb shell "ls -d '$KB_HIDDEN' 2>/dev/null" | grep -q "Liquid" && note "the empty hidden folder is still there" || note "the empty hidden folder is gone"
+kb_place 11f-back "Pictures/Liquid Launcher" "pictures' place: now Pictures/Liquid Launcher in"
+NOW=$(kb_files "$KB_DIR")
+OLD=$(kb_files "$KB_OTHER")
+if echo "$NOW" | grep -q "keyboard-wallpaper-1.jpg keyboard-wallpaper-2.jpg" && [ -z "$OLD" ]; then
+  pass "back to Pictures/Liquid Launcher: the pictures follow, Pictures/Keyboard is emptied"
+else
+  fail "back to Pictures/Liquid Launcher: the pictures follow, Pictures/Keyboard is emptied (now: ${NOW:-nothing}; old: ${OLD:-nothing})"
+fi
+grep -E "Keyboard: (pictures' place|wallpaper behind the keys: both)" "$LOG" | tail -10 | sed 's/^/        /'
+# The switch off again, as it was.
+kb_page 11f-off keyboard.wallpaper
+tap_text 11f-off "Your wallpaper behind the keys" exact || true
+adb shell input keyevent KEYCODE_HOME
+sleep 1
 }
 
 # date_pos <dump> : the centre of the clock's date ("Tuesday 24 November", the clock's default format).
@@ -1753,6 +1973,65 @@ else
   fail "the real glass shader compiles"
   grep -E "liquid glass shader" "$LOG" | tail -4
 fi
+}
+
+blk_restart() {
+clear_anr
+# 0.19.0 (D232): the restart timer's restart (Settings › System › Restart timer › Restart now): the launcher saves its
+# data and log and ends its process; the system must bring the redirect's accessibility service back by itself (it
+# is a bound service), the log of before the restart must still be there, and Home from another app must redirect.
+section "20. Restart timer: the redirect comes back by itself"
+adb shell input keyevent KEYCODE_HOME
+sleep 1.5
+PID_BEFORE=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
+BACK0=$(grep -c "restart: back" "$LOG" || true)
+adb shell am start -n "$HOME_ACTIVITY" --es dev.liquid.launcher.OPEN restartNow >/dev/null
+restarted() { [ "$(grep -c "restart: back" "$LOG" || true)" -gt "$BACK0" ]; }
+wait_until 60 restarted || true
+PID_AFTER=$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')
+if restarted; then
+  pass "the launcher restarted (process $PID_BEFORE -> $PID_AFTER)"
+  grep "restart: " "$LOG" | tail -2 | sed 's/^.*Restart: /        /'
+else
+  fail "the launcher restarted (process $PID_BEFORE -> ${PID_AFTER:-none})"
+  grep -E "restart: |Restart" "$LOG" | tail -4 | sed 's/^/        /'
+fi
+if grep "restart: back" "$LOG" | tail -1 | grep -q "connected by itself"; then
+  pass "the redirect's accessibility service connected again by itself"
+else
+  fail "the redirect's accessibility service connected again by itself"
+fi
+wait_until 20 service_ready || true
+adb shell am start -a android.settings.SETTINGS >/dev/null
+wait_top "com.android.settings" 10 || echo "note: system settings did not open"
+sleep 2
+adb shell input keyevent KEYCODE_HOME
+if wait_top "$HOME_ACTIVITY" 8; then pass "after the restart, app -> home redirected"; else fail "after the restart, app -> home redirected"; redirect_trace; fi
+}
+
+blk_bench() {
+clear_anr
+# 0.19.0 (D230): the frame bench (Settings → Diagnostics → Frame bench) with Med's keyboard theme (Letterpress, frost):
+# the drawer, search, the home menu, the Slices picker and a wallpaper switch, each a "Frames: … bench: <step>" line.
+# The emulator draws in software: these numbers only compare two builds with each other (before and after a change),
+# never with the phone. Run last in the drawer part, after 11b has filled the library.
+section "19. Frame bench (Med's theme)"
+adb shell input keyevent KEYCODE_HOME
+sleep 1.5
+BENCH_DONE=$(grep -c "frame bench: done" "$LOG" || true)
+adb shell am start -n "$HOME_ACTIVITY" --es dev.liquid.launcher.OPEN frameBenchMedTheme >/dev/null
+bench_done() { [ "$(grep -c "frame bench: done" "$LOG" || true)" -gt "$BENCH_DONE" ]; }
+wait_until 150 bench_done || true
+if bench_done; then
+  pass "the frame bench runs to its end"
+else
+  fail "the frame bench runs to its end"
+  grep "frame bench" "$LOG" | tail -4 | sed 's/^/        /'
+fi
+echo "      FRAME BENCH (compare with another build's run, never with the phone):"
+grep -E "Frames:.*(bench: |Wallpaper switch)|Wallpaper switch \(" "$LOG" | sed 's/^.*Frames: /        /; s/^.*Wallpaper: /        /' | tail -12
+adb shell input keyevent KEYCODE_HOME
+sleep 1
 }
 
 blk_speed() {

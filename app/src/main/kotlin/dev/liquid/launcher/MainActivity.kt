@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
         imagesCallback?.invoke(uris)
         imagesCallback = null
     }
-    // 0.16.0 (D205): "+ Files": Android's file picker (its Work tab reaches Island's or Insular's files when File Shuttle is on).
+    // 0.16.0 (D205): "Files" (the library's + menu): Android's file picker (0.17.0: its "Liquid Vault" place shows the Vault's files).
     private var filesCallback: ((List<android.net.Uri>) -> Unit)? = null
     private val pickDocuments = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         filesCallback?.invoke(uris)
@@ -174,11 +174,12 @@ class MainActivity : ComponentActivity() {
                     callback(null)
                 }
             },
+            // 0.17.0: the wallpaper library's "+ Photos" also takes videos (and GIFs); pickImage above stays pictures only.
             pickImages = { callback ->
                 imagesCallback = callback
                 try {
                     pickMediaMany.launch(
-                        androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                     )
                 } catch (e: Exception) {
                     DebugLog.error("App", "photo picker failed: $e")
@@ -290,10 +291,11 @@ class MainActivity : ComponentActivity() {
                     callback(emptyList())
                 }
             },
-            pickFolder = { callback ->
+            pickFolder = { start, callback ->
                 folderCallback = callback
                 try {
-                    pickTree.launch(null)
+                    // 0.17.0 (D219): "Vault folder" opens the picker on Liquid Vault's place (where Android allows).
+                    pickTree.launch(start)
                 } catch (e: Exception) {
                     DebugLog.error("App", "folder picker failed: $e")
                     folderCallback = null
@@ -314,13 +316,24 @@ class MainActivity : ComponentActivity() {
 
         intent?.let { takeSearchText(it) }
         intent?.let { takeSharedPictures(it) }
-        intent?.getStringExtra(EXTRA_OPEN)?.let { returnState.request = it }
+        intent?.getStringExtra(EXTRA_OPEN)?.let { if (!restartAsked(it)) returnState.request = it }
 
         val lastCrash = java.io.File(filesDir, "last-crash.txt")
         if (lastCrash.exists()) {
             DebugLog.error("App", "previous run crashed:\n" + lastCrash.readText().take(4000))
             lastCrash.delete()
         }
+    }
+
+    /**
+     * 0.19.0 (D232): Settings › System › Restart timer › "Restart now", and the emulator test: the launcher goes to the
+     * back and restarts as the timer would (data, settings and log kept), without waiting for the screen to go off.
+     */
+    private fun restartAsked(request: String): Boolean {
+        if (request != "restartNow") return false
+        moveTaskToBack(true)
+        RestartTimer.restart(application as LauncherApp, "asked by hand (Settings › System › Restart timer › Restart now)", byHand = true)
+        return true
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -331,7 +344,7 @@ class MainActivity : ComponentActivity() {
         takeSearchText(intent)
         takeSharedPictures(intent)
         intent.getStringExtra(EXTRA_OPEN)?.let {
-            returnState.request = it
+            if (!restartAsked(it)) returnState.request = it
             return
         }
         // A return after the drawer or keyboard was left open: make sure nothing of it is left.
@@ -499,6 +512,9 @@ class MainActivity : ComponentActivity() {
 
         /** Extra naming what to open on the home screen: "wallpaper" or "layouts". */
         const val EXTRA_OPEN = "dev.liquid.launcher.OPEN"
+
+        /** 0.18.0: [EXTRA_OPEN] from the Med HQ icon (HqActivity). */
+        const val OPEN_MED_HQ = "medhq"
 
         /** 0.16.0: [EXTRA_OPEN] for pictures shared to the launcher (in the intent's ClipData). */
         const val OPEN_SHARED_PICTURES = "sharedPictures"

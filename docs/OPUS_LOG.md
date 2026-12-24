@@ -767,3 +767,298 @@ smoother, controllable bounce for search; build and push. Few tokens: nothing un
 | `HomeController.kt`, `PillMorph.kt`, settings | `searchSpring`, `askCalendar`; Search → Bounce, Speed, Liquid stretch | D118 |
 
 Not verified on a phone: the widget's look over the search screen's blur, and the new spring's feel.
+
+## Entry 21: 0.17.0, the wallpaper library in three sources, videos from Photos, no freeze leaving a video, the keyboard's pictures out of the gallery (2026-12-04 to 12-05)
+
+**Asked by Med:** the brief now in `docs/NEXT_SESSION_PROMPT.md` (four steps, each a gate: typecheck, CI green,
+changelog, log), with "i m planing to do these modifications on my liquid launcher what do you think , if it is good
+can you do it". My answer: a good plan in a good order (the small fixes first, the lag measured before it is fixed, the
+library's model before its look, the keyboard last). Done in that order on the branch `ccr-fb1692aa-5r879i`, from main
+at 0.16.1. Since 0.13.1 the work was logged in `docs/FABLE_LOG.md`; this entry continues it here, and FABLE_LOG's last
+section points here.
+
+| Step | State | Decision | CI |
+|---|---|---|---|
+| 1a. Videos and GIFs from "+ Photos" (`ImageAndVideo` through `importAny`: poster, settings, the re-encode question), ▶ and "GIF" on thumbnails, a "Videos" filter | Done | D217 | run 158 green |
+| 1b. Adding pictures stays on the list: a collection gets them; Recent and Favourites put them in the layout's collection (Favourites also makes them favourites); one notice ("3 pictures added to "test"") | Done | D217 | run 158 green |
+| 2. The freeze going from a video to a picture: measured first, then the player on its own thread, the video hidden as the new picture goes on screen, the player stopped (not released) and reused, GIFs stopped; the video now slides with the pages | Done; the ~100 ms target is for the phone to confirm (below) | D218 | run 159 green |
+| 3. Library · Folders · Vault, one "+" tile, the layout's set first and marked, "Use for the layout", one picture source per layout (migrated), Vault folders, Island and Insular out | Done | D219 | run 160: only the check failed (below); run 161 green |
+| 4a. Where the keyboard's pictures go: Pictures/Liquid Launcher, hidden from galleries, another folder; a move deletes the old pictures | Done, with the hidden place changed (below) | D220 | run 162 |
+| 4b. Pictures by URI, through the Vault | A plan only, as asked: `docs/KEYBOARD_PICTURES_BY_URI.md` | D220 | none |
+| Release | 0.17.0 | | run 163 |
+
+**Step 4: Android refuses the `.nomedia`, so "hidden" is a hidden folder.** The brief asked for the same folder with a
+`.nomedia` file. Android does not let an app make one there: since Android 11 an app may put only pictures in Pictures/.
+In AOSP's MediaProvider (android14-release), `insertFileIfNecessaryForFuse` → `getContentUriForFile` sends a file that is
+no picture to the videos' table, whose MIME check throws, and the file system answers EPERM; MediaStore refuses it too.
+This is Android, not MagicOS. A folder whose name starts with a dot hides exactly as a `.nomedia` does
+(`FileUtils.shouldFileBeHidden`: its files get the media type "none", and galleries list photos only), and an app may
+make one in Pictures through the file system. So "Hidden from galleries" is now Pictures/.Liquid Launcher, written by
+path. The catch, which the brief foresaw: the same rule hides the pictures from every app that reads photos with the
+Photos permission, WM Keyboard among them. Only All files access lets WM Keyboard read there. So the launcher refuses
+the hidden folder while WM Keyboard has no All files access, says why in Settings, the log and a notice, and shows a
+button to Android's All files access screen when WM Keyboard asks for that permission. With access, the launcher tests
+the folder (a hand-over from it, WM Keyboard's answer, and Med's Yes/No on the Keyboard page) and moves the pictures
+back on a failure. There is no way to hide pictures from galleries alone: a gallery and WM Keyboard read the same list
+of photos. The real fix is 4b (no photo at all). Until then, "Another folder…" plus hiding that album in the gallery
+app also works, if the gallery can hide albums.
+
+**Step 3's first run (160) failed in the check only.** 11d ends with Home; the redirect brings the launcher back about
+a second later as a Home press, which closed the strip 11e had just opened. 11e now brings the home screen forward,
+lets it settle and asks for the strip again on a second try (run 161: the five 11e checks pass).
+
+**Step 2's timings (emulator only: compare builds with them, not the phone).** The line is "Wallpaper switch (strip,
+from a video): …", from the tap to the files written:
+
+| Measure | Before (run 158) | After (run 159) | Runs 160 / 161 |
+|---|---|---|---|
+| ready | +1100 ms | +792 ms | +650 / +743 ms |
+| on screen | +2068 ms | +1601 ms | +1398 / +1634 ms |
+| transition done | +3292 ms | +2883 ms | +2373 / +2749 ms |
+| files written | +4131 ms | +3463 ms | +2865 / +3507 ms |
+| longest frame | 749 ms ("getting the new picture ready") | 666 ms (same step) | 583 / 633 ms |
+| frames over 100 ms | 13 | 11 | 10 / 11 |
+| the player | released on the main thread in 62 and 99 ms | stopped on its own thread in 18 ms (built there in 153 ms) | stopped in 0 ms (reused) |
+
+The other switches went from longest frames of 1099, 933, 1199 (Undo) and 1116 ms ("writing the files") to 1016, 749,
+799 and 599 ms, and the "writing the files" frame is gone. The emulator draws everything in software (every frame of
+its home screen is 250 to 750 ms), so these numbers only show the order changed: the player no longer stops on the
+main thread, and the picture no longer waits for it. Whether every frame is under ~100 ms on the HONOR is for its own
+log to say: the same "Wallpaper switch (strip, from a video)" line, and "video wallpaper: stopped on its own thread in
+N ms (the video left the screen; the screen did not wait)".
+
+### To test on the phone (debug log on: Settings › System › Debug log)
+
+**Step 1, the library's "+"**
+1. In the wallpaper screen, tap "+" › Photos & videos and pick two pictures and a short video. The video asks about
+   re-encoding (as from Files) and shows ▶ in the grid; a GIF shows "GIF".
+2. Order and filter › Videos: "videos only" shows only the video; "pictures only" hides it.
+3. Open a collection (e.g. "test") and add three pictures: the library stays on "test", they are in it, and the notice
+   says "3 pictures added to "test"".
+4. From Recent (with "Each layout has its own collection" on): they go to the layout's collection. From Favourites:
+   the same, and they are favourites.
+
+**Step 2, leaving a video**
+1. Set a video wallpaper and go home.
+2. Pick a still picture from the strip ("Library and more"): no freeze, and the transition starts from the video's
+   frame you saw. Do the same with Shuffle, a layout change, Undo and Apply.
+3. With a video wider than the screen, swipe between pages: it slides with them now.
+4. Send the "Wallpaper switch (…)" and "video wallpaper: stopped on its own thread …" lines.
+
+**Step 3, the library and the Vault**
+1. After the update, the log has one line "0.17.0: where each layout's pictures come from: …", one entry per layout.
+   Switch through your layouts: each keeps its wallpaper; in the library, the layout's set is the first chip of its
+   row, with the layout mark and "· this layout".
+2. In Liquid Vault › Access rules › Liquid Launcher, set "Vault files" to Folders or All.
+3. Library › Vault › "+ Vault folder": the folder picker should open on Liquid Vault's place (tell me if it opens
+   elsewhere). Pick a folder with pictures: it shows under Vault. Without the rule, the folder says which rule to add.
+4. Hold the Vault folder's chip › "Use for the layout "…"": it comes first with "· this layout", and Automatic's
+   "Between" says "This layout".
+5. Pause Liquid Vault: the folder shows the pictures you used from it, its chip says "Vault paused", and "+ Vault
+   folder" says the Vault is paused. Resume it: the folder reads again.
+6. Settings › Wallpaper and layouts › Layouts: "Wallpapers from" shows each layout's source; change one there and see
+   the library follow. Your work-profile folders (Insular's) are under Vault now.
+
+**Step 4, the keyboard's pictures** (Settings › Keyboard › Look, "Where the keyboard's pictures go"; for each place,
+change the wallpaper three times and after each change look in the gallery and at the keys)
+1. Pictures/Liquid Launcher: the gallery shows the two pictures, as before; the keys follow.
+2. Another folder…: the folder name below it is "Keyboard" (change it if you like). Step 3 of the page then asks for
+   "Liquid wallpaper 1 (Keyboard)" and "Liquid wallpaper 2 (Keyboard)": add both. The gallery shows Pictures/Keyboard
+   and no longer Pictures/Liquid Launcher; the keys follow. The two old themes can be deleted in WM Keyboard › Themes.
+3. Hidden from galleries: without All files access for WM Keyboard the page says why and nothing moves (with the
+   button "WM Keyboard's All files access" if WM Keyboard asks for it). With it: add the two "(.Liquid Launcher)"
+   themes, tap the field on the page to open the keyboard, and answer "do the keys show your wallpaper?". The gallery
+   shows no keyboard picture; the keys follow. "No" puts the pictures back, with a notice.
+4. Send the "Keyboard: pictures' place …" lines (and "test of the hidden folder: …" if you tried it).
+
+### What the launcher needs from Liquid Vault
+
+- **Now:** the access rule (Liquid Vault › Access rules › Liquid Launcher › "Vault files": Folders or All). Without it
+  the Vault answers "Liquid Vault refused: …", which the folder turns into the rule to add.
+- **Phase 5** (a signature-permission API), in the order the launcher would use it: a listing of the Vault's folders
+  (id, name, picture count, last change), so "+ Vault folder" needs no picker; reads of a folder's pictures by id or
+  path, with no persistable grant for a profile restart to drop; a change signal when a folder's files change; the
+  pause and lock state as a query and a broadcast, instead of the work profile's quiet mode; and, for 4b, maybe a
+  folder shared with WM Keyboard only. The seam is `core/data/.../VaultLink.kt` (authority, picker start, the rule,
+  refused, paused); `LinkedFolder.vault` stays the mark.
+
+### Known limits
+
+- A layout takes its pictures from one place. A layout that went through several chosen folders now takes the first
+  (the migration's line says which); the old list stays in its file.
+- Vault folders go through Android's folder picker until Phase 5. A locked Vault (not paused) reads as refused or
+  silent, and the folder shows its saved copies.
+- Hidden from galleries works only for a WM Keyboard with All files access. Each place has its own two themes in WM
+  Keyboard, which keeps the path a theme was added with.
+- Step 2's numbers are the emulator's.
+
+### Questions for Med
+
+1. One picture source per layout: is that right, or should a layout mix several folders again?
+2. Does WM Keyboard ask for All files access (Android's Settings › Apps › Special app access › All files access lists it
+   if it does)? If not, the hidden folder cannot work for it. Would you rather change WM Keyboard (4b, or All files
+   access), or keep the pictures in "Another folder…" and hide that album in your gallery app?
+3. Does "+ Vault folder" open the picker on Liquid Vault's place on MagicOS, or on the phone's storage?
+4. For 4b: will you change WM Keyboard to read `content://` backgrounds (`docs/KEYBOARD_PICTURES_BY_URI.md`), or ask
+   for it?
+5. What do the phone's switch timings say: the "Wallpaper switch (strip, from a video)" line, and the step its longest
+   frame names?
+
+**Exact next step:** install 0.17.0 (Settings › System › Updates), follow the four test lists above with the debug log on, and
+send the log (the lines named above) with your answers. If a frame of the video switch is still over ~100 ms, the line
+names its step; start there.
+
+## Entry 22: 0.18.0 (in progress), Med HQ opens Claude's Artifacts (2026-12-07)
+
+**Asked by Med:** "Add a "Med HQ" shortcut that opens Claude's Artifacts screen." Claude's Artifacts activity is not
+exported, so press the Artifacts button of Claude's Glance widget instead: bind it with the launcher's AppWidgetHost
+(ask with ACTION_APPWIDGET_BIND once, keep the id in preferences), keep its view attached but invisible (1 × 1 px,
+alpha 0) with its normal size options (≈ 274 × 184 dp), a Med HQ icon in the launcher's style that finds the view
+whose text or description is "Artifacts" and calls performClick() (waiting at most 1.5 s for the first layout), and
+the Claude app as the fallback, logged. Phased: build, test checklist, Med reports from the phone.
+
+| Point | State |
+|---|---|
+| Bind Claude's widget (provider from `getInstalledProvidersForPackage`, the "Artifacts" one first), ask once, id in prefs | Done (`core/data/MedHq.kt`) |
+| Hidden but attached view with 274 × 184 dp size options | Done, with one change: the 1 × 1 px is the slot, the widget's view inside is laid out at full size (D221) |
+| Med HQ icon, tap finds "Artifacts" and clicks, ≤ 1.5 s wait | Done (`feature/home/MedHqViews.kt`, `HomeController.openMedHq`) |
+| Fallback to the Claude app with the reason in the log | Done (tag "Med HQ") |
+| Phone test | Not started: Med's checklist below |
+
+| File | Change |
+|---|---|
+| `core/data/MedHq.kt` (new) | Binding, the stored id, the search for the button, the click, the wait, the reasons |
+| `core/data/LauncherData.kt` | `medHq`; its id kept out of the clean-up of unused widget ids |
+| `core/data/LauncherAction.kt`, `Pill.kt`, `HomeMenu.kt` | `MedHq` action (`med_hq`) for gestures, the pill and the home menu |
+| `feature/home/MedHqViews.kt` (new) | The icon (icons' shape, accent, "HQ", label) and `HiddenClaudeWidget` |
+| `HomeScreen.kt`, `HomeGrid.kt`, `Study.kt`, `Widgets.kt`, `HomeController.kt` | The hidden widget under everything; the `medhq` 1 × 1 item and its tap; binding when it is added |
+| `MedHqTest` | The text match and the action's name |
+
+**Why the view is full size inside a 1 px slot.** Android 12+ widgets can send several layouts by size
+(`RemoteViews(Map<SizeF, RemoteViews>)`, Glance's Responsive and Exact modes) and `AppWidgetHostView` picks one from
+its own width and height in dp. At 1 × 1 px it would show the smallest, which may have no Artifacts button. The size
+options alone only help Glance's Single mode. So the slot in the view tree is 1 × 1 px at alpha 0 and the widget's own
+view is measured and laid out at 274 × 184 dp inside it (clipped, never drawn, untouchable).
+
+Verified here: the local type check (0 new errors) and all 339 unit tests. Not verified: anything on the phone.
+
+### Known limits
+- The first tap right after binding usually falls back: Claude's process has to start and draw the widget, which can
+  take longer than 1.5 s. Adding Med HQ binds at once, so by the first tap it has normally drawn.
+- MagicOS may stop Claude from waking up for widget updates (Battery › App launch). Then the widget never draws and Med
+  HQ always falls back; the log then says "no text in it: the widget has not drawn".
+- If Claude's widget has several providers and none is named "Artifacts…", the first is bound; the log lists them all.
+
+### Questions for Med
+1. Which line does the debug log show under "Med HQ" after a tap (the checklist says where)?
+
+### Exact next step
+Med's report on the checklist. If the log says "texts seen: …" without Artifacts, match on what it shows; if "no text
+in it", look at MagicOS' App launch setting for Claude first.
+
+## Entry 23: 0.18.0 (in progress), redesign Phase 0 and Phase 1: the Design lab (2026-12-08)
+
+**Asked by Med:** the liquid redesign brief, in gated phases (build, install command, checklist, commit on
+`redesign/liquid`, wait for the phone report). Phase 0: recon. Phase 1: a Design lab with the new liquid parts, the
+liquid Study sheet with sample data and a preview of the Slices strip. Answers to Phase 0's questions: base on the
+released 0.17.0 plus Med HQ, renumbered (D221); sign with the private key used for Liquid Vault, not the public one;
+the rest as recommended; use skwd-wall's animations, transitions and picker.
+
+| Point | State |
+|---|---|
+| Branch `redesign/liquid`: 0.17.0 + the Med HQ merge (D221), version 0.18.0 | Done |
+| Private key through key rotation (D222, `ci/rotate_sign.py`); `redesign/**` builds in CI | Done; checked here on a test key (lineage, rollback off). Needs Med's four secrets in `liquid_launcher` |
+| 1a. `LiquidSurface`, `LiquidCapsule`, `LiquidBead`, `LiquidCard`; accent from the wallpaper; veil for 4.5:1; Lite and Auto-Lite | Done (D223) |
+| 1b. Liquid Study sheet, sample data: bulge, exam capsule (wave, tilt, paused when closed), time river with "Study this", goo field and drop, task bubbles into "x/3 done", glass deck, absence beads, docked bar riding the keyboard, progress-driven rise, haptics | Done in the Lab (`LabStudy.kt`) |
+| 1c. Slices strip from skwd-wall with sample wallpapers and size sliders | Done in the Lab (`LabSlices.kt`) |
+| THIRD_PARTY.md | Done |
+| Emulator test 7a: each Lab tab opens, stays up, screenshot | Added |
+| Phone test | Not started: Med's checklist |
+
+Not verified here: how anything looks or moves (no emulator in this container: no KVM). CI's emulator screenshots
+of the three tabs are the first look.
+
+### Exact next step
+Med's report on the Phase 1 checklist; then Phase 2 (HQ icon, opening Med HQ directly), after his OK.
+
+## Entry 24: 0.18.0 built: Animations, Slices picker, transitions and sand, Med HQ icon (2026-12-17)
+
+**Asked by Med:** ship it, in one version, with a report. The Study sheet was too complex: a minimal one in a later
+session; the Lab's Study tab removed. Copy and improve WM Keyboard's latest "Animations" update (read from its repo).
+All of Phases 2–5. He adds the four signing secrets.
+
+| Point | State |
+|---|---|
+| Build 168 crash ("Cannot coerce value to an empty range"): retraced with a local mapping to `ScrollIndex.kt:391` | Fixed (D229) |
+| Lab Study tab, `LiquidGoo.kt` | Removed (D229) |
+| Animations page after WM Keyboard 0.6.9 (#1860) | Done (D224), tested (`AnimationPosesTest`) |
+| Phase 4: Slices picker | Done (D225) |
+| Phase 5: eleven transitions, sand | Done (D226); shaders compile only on a device: emulator test 7.0 checks it |
+| Phase 2: Med HQ icon | Done (D227); no Shizuku fallback, no accessibility fast mode (reasons in D227) |
+| Phase 3: spring tokens, baseline profile, R8 full (default) | Done (D228) |
+| THIRD_PARTY.md: WM Keyboard animations, gl-transitions per author | Done |
+| Unit tests, release build | Pass; APK 8,091,125 bytes (0.17.0: about 7.96 MB) |
+| Emulator test | Run 169: 15 of 15 shaders compile (7.0); the drawer part failed 11d (it asked for the strip and got Slices) and with it 11f (the wallpaper stayed a video). 11d now asks for \"strip\"; sand's shader joined the compile check |
+| Release | Run 169 not published: the two password secrets had been saved empty, so the APK kept the public key and the release job refused it. Med set them again (2026-12-17); run 170 then failed at rotation: the store password did not open `liquid-release.jks`. Set a third time, checked with keytool first (alias `liquid`, SHA-256 FA:5C:CE:34:B2:14:8C:54:2B:89:61:59:9C:EA:E9:DC:E1:E4:85:35:18:68:F5:79:7A:CF:37:AA:08:4A:38:84) |
+| Phone test | Med |
+
+Not verified here: how anything looks or moves (no KVM, no phone). CI's emulator run is the first device check.
+
+### Exact next step
+Med's report on 0.18.0 (install over the public-key build once: from then on only private-key builds update it), then the minimal Study sheet.
+
+## Entry 25: 0.19.0: smoothness, restart timer, Slices picker redone, settings for everything (2026-12-18)
+
+**Asked by Med:** from 0.18.0 to 0.19.0 in one version with a report, in four gates: (1) smoothness, measured before
+and after; (2) a restart timer that never loses anything and brings the redirect back by itself; (3) the Slices picker:
+colour dots at the bottom, a round glass gear with every Design-lab number as a real setting, tap = changes at once
+with a transition from a mode, long press = Place; no blur by default; (4) "settings for everything", the current
+look as the default. His answers: close, then play; small round buttons; follow, then finish; slight changes OK.
+
+| Point | State |
+|---|---|
+| 1. Smoothness: frame bench (D230), uploads ahead and colours off the main thread (D231), no live blur in the picker (D230) | Done; numbers below |
+| 2. Restart timer (D232) | Done; checked on the emulator, see "Restart" below |
+| 3. Slices picker (D233) | Done |
+| 4a. Drawer and tab timing: share of the swipe, finish length, stagger, curve (D234) | Done, live in the Animations tiles |
+| 4b. Drawer grid: label size, lines, row gap; home label lines (D235) | Done |
+| 4c. Icons: thickness, tint, shadow/outline, shape and corner on pack icons, plate (D236) | Done (pack icons and per-app picks from packs) |
+| 4d. Home clock, date line, event line | Already settings: each clock widget's own studio (size, weight, font, colour, alignment, date and its format, fill, plate); the event line under the clock is Study › Clock line. Not duplicated |
+| 4e. Pill, dock, glass | Already settings (pill: 28 keys; glass: 24 keys incl. thickness, tint, edge light; dock: 4). Not added: dock icon size and height (they follow the home grid) |
+| THIRD_PARTY.md | Nothing new ported in 0.19.0 (the slices strip is the 0.18.0 skwd-wall port, extended; IconFinish, RestartPlan, RestartTimer are the launcher's own) |
+| Unit tests, release build | Pass; APK 8,156,689 bytes locally (0.18.0: 8,091,125; +65.5 kB) |
+| Emulator test | Run 175: all parts green, plus the restart check on Android 15 |
+
+### Frames (frame bench, Med's keyboard theme: Letterpress paper, frost blur 9; emulator, software drawing)
+The emulator draws on the CPU, so every frame is "late"; only the averages compare, and only build with build.
+
+| Step | Before (run 173) | After (run 175) |
+|---|---|---|
+| Drawer open and close | 24 frames, 435 ms average, sync 113, worst 687 ms | 25 frames, 441 ms, sync 106, worst 747 ms (no change) |
+| Search | 14 frames, 420 ms, sync 109, worst 653 ms | 15 frames, 373 ms, sync 86, worst 585 ms (−11 %) |
+| Slices picker (open, spin, close) | 36 frames, 432 ms, GPU 79, sync 79, worst 717 ms | 45 frames, 288 ms, GPU 67, sync 42, worst 439 ms (−33 %) |
+| Wallpaper switch (bench) | 27 frames, 498 ms, sync 124, worst 692 ms | 28 frames, 469 ms, sync 114, worst 650 ms (−6 %) |
+| Wallpaper switch from the strip (video wallpaper) | longest frame 533 ms, "getting the new picture ready" | 599 ms (no change: a video's first frame) |
+
+The home menu step drew fewer than ten frames on the emulator in both runs, so it has no line. What the GPU-upload
+work (D231) changes cannot show on a software emulator: it is for the phone.
+
+What Med should measure on the phone (Settings › Diagnostics › Frame bench, then the Frames lines in the debug log,
+same theme, 90 Hz): the drawer's letter area (0.18.0: 30–37 % late, input 3.5–6 ms), Home (30–46 %, now split into
+"Slices picker", "wallpaper strip", "wallpaper transition", "drawer, opening or closing" and "search, opening or
+closing"), and a wallpaper switch's longest frame (0.18.0: 67–156 ms getting the picture ready).
+
+### Restart
+Run 175, Restart now on the API 34 emulator: back 1.6 s later; on the API 35 (Android 15) emulator, job "Restart
+check on Android 15": back 1.3 s later. On both, the redirect's accessibility service was connected when the launcher
+started again (logged "connected by itself 0.0 s after the start": the system binds it as the process starts) and an
+app → home press was redirected afterwards. Not checked: MagicOS on the phone, and the timed path (screen off, another
+app in front) beyond the unit tests of `RestartPlan`; Med's log will show the first real one ("restart: …").
+
+### Not done
+- Search, folders, widgets and calendar settings depth (not this session); what they would need is in the report.
+- Dock icon size and height of their own (the dock follows the home grid's).
+- The Slices gear panel's sliders cover the picker only; the Design lab (Settings › Lab) keeps its own trial sliders.
+
+### Exact next step
+Med's report on 0.19.0 from the phone (frame bench lines, the first timed restart line), then the minimal Study sheet.

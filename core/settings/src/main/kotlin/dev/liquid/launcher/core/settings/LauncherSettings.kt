@@ -6,6 +6,14 @@ package dev.liquid.launcher.core.settings
  */
 object LauncherSettings {
 
+    /** 0.19.0 (D234): how an arrival's time is spent (the drawer's and the tabs' apps). */
+    val ARRIVAL_CURVES = listOf(
+        "even" to "Even: as the motion has it",
+        "soft" to "Soft: quick, then settles slowly",
+        "smooth" to "Smooth: eases in and out",
+        "late" to "Late: starts slowly, ends quickly",
+    )
+
     /** Font choices: system families every Android phone has, and an imported file. */
     val FONT_OPTIONS = listOf(
         "default" to "System default",
@@ -32,6 +40,8 @@ object LauncherSettings {
         val Tags = SettingsSection("tags", "Drawer tabs and tags", "Your own drawer pages built from tags, and filtering the drawer by tag in one tap", "App drawer")
         val DrawerMotion = SettingsSection("drawerMotion", "Drawer motion", "Opening transition, scroll bar and scroll effects", "App drawer")
         val Motion = SettingsSection("motion", "Motion and haptics", "Opening apps and search, animation speed, haptic ticks", "Motion and feedback")
+        // 0.18.0: after WM Keyboard 0.6.9's Appearance › Animations (#1860).
+        val Animations = SettingsSection("animations", "Animations", "How the apps, search results, menus and folders come in, each with its own motion and speed", "Motion and feedback")
         val DrawerIndex = SettingsSection("drawerIndex", "Scroll index", "Letters at the edge of the drawer that bend to your finger: side, depth, width, bubble, haptics, sections at the top", "App drawer")
         val Menu = SettingsSection("menu", "Long-press menu", "Which entries appear and in what order", "Home screen")
         val HomeMenu = SettingsSection("homeMenu", "Home menu", "The two glass pills from holding empty space: items, order, labels", "Home screen")
@@ -50,20 +60,22 @@ object LauncherSettings {
         val Exclusions = SettingsSection("exclusions", "Exclusions and safety", "When not to redirect, loop guard", "Redirect")
         val Handover = SettingsSection("handover", "Hand-over", "How the launcher appears after a redirect", "Redirect")
         val Log = SettingsSection("log", "Debug log", "What is recorded", "Redirect")
+        val Restart = SettingsSection("restart", "Restart timer", "The launcher starts afresh by itself while the screen is off", "Redirect")
+        val Slices = SettingsSection("slices", "Slices picker", "The wallpaper picker's slices: sizes, place, curve, wobble, blur, and what a tap does", "Look")
         val Calendar = SettingsSection("calendar", "Calendar", "What grows out of the clock's date: size, views, the week, days and glass", "Calendar")
         val CalendarDays = SettingsSection("calendarDays", "Holidays and school year", "Tunisia's holidays, the Islamic dates and your school year", "Calendar")
         val CalendarWidget = SettingsSection("calendarWidget", "Calendar widget", "The calendar's settings, or its own", "Calendar")
 
         // In the order the settings app lists them; sections with the same group sit under one heading.
         val all = listOf(
-            Theme, Wallpaper, Icons, Glass, Buttons, Effects, Clock,
+            Theme, Wallpaper, Slices, Icons, Glass, Buttons, Effects, Clock,
             Home, Pill, Dock, Folders, HomeMenu, Menu, Gestures,
             Drawer, Tags, DrawerMotion, DrawerIndex, Search,
-            Motion, Notices,
+            Motion, Animations, Notices,
             Layouts, Backup,
             Study,
             Calendar, CalendarDays, CalendarWidget,
-            Redirect, Detection, Exclusions, Handover, Log,
+            Redirect, Detection, Exclusions, Handover, Log, Restart,
         )
     }
 
@@ -777,6 +789,212 @@ object LauncherSettings {
         section = "motion", keywords = "animation speed duration fast slow motion",
     )
 
+    // ---- 0.18.0: Animations (after WM Keyboard 0.6.9, Appearance › Animations, #1860; MIT, © 2026 Wasi Master) ----
+
+    /** The motions the drawer's apps can come in with as it opens (WM Keyboard's keyboard-opening motions). */
+    private val arrivalMotions = listOf(
+        "off" to "Off",
+        "spring" to "Spring: they rise from below as they grow, the bottom row first",
+        "domino" to "Domino: they turn over into place in a wave from the top left",
+        "shockwave" to "Shockwave: thrown out from where your finger is to their places",
+        "rows" to "Rows: the rows rise and tip upright, one after the other",
+        "curtain" to "Curtain: the two halves close in from the sides",
+        "origami" to "Origami: the grid unfolds upright from lying flat",
+        "rain" to "Rain: they drop in from above, each column in its own time",
+        "zoom" to "Zoom: the whole grid grows into place",
+        "slide" to "Slide: the whole grid slides up",
+        "fade" to "Fade",
+    )
+    val AnimDrawerApps = ChoiceSetting(
+        key = "anim.drawerApps", default = "off",
+        options = arrivalMotions,
+        title = "Apps as the drawer opens",
+        summary = "It follows your finger: half open, the apps are half way in, and they go back the same way as it closes",
+        section = "animations", keywords = "animation drawer apps open opening icons arrive stagger spring domino shockwave rain wave",
+    )
+    val AnimTabApps = ChoiceSetting(
+        key = "anim.tabApps", default = "off",
+        options = listOf(
+            "off" to "Off: the apps that stay glide to their new places",
+            "wave" to "Wave: they rise into place as they fade in, from the top left",
+            "waveZoom" to "Wave and zoom: the wave, each app growing as it comes",
+            "centerOut" to "From the middle: they spread out from it as they grow",
+            "curtain" to "Curtain: the outer columns first, with a tilt",
+            "flip" to "Flip: each app flips up about its foot, the bottom row first",
+            "rows" to "Rows: a row at a time from the top",
+            "sweep" to "Sweep: the rows slide in from the side",
+            "zoom" to "Zoom: the whole grid grows into place",
+            "slide" to "Slide: the whole grid slides up",
+            "fade" to "Fade",
+        ),
+        title = "Apps when the tab or tag changes",
+        section = "animations", keywords = "animation drawer tab tag filter change switch apps wave flip curtain",
+    )
+    val AnimTabSpeed = IntSetting(
+        key = "anim.tabSpeed", default = 100, min = 50, max = 200, step = 10, unit = "%",
+        title = "Tab change: speed",
+        section = "animations", keywords = "animation speed drawer tab change",
+    )
+    // ---- 0.19.0 (D236): icon-pack icons, finished (Settings › Look › Icons › Finish) ----
+    val IconThickness = IntSetting(
+        key = "icons.thickness", default = 0, min = 0, max = 10,
+        title = "Line thickness", summary = "Thickens the lines of thin line icons (Arcticons and the like), without making the icon bigger. 0: as the pack draws them",
+        section = "icons", keywords = "icon pack line thickness stroke bold thin arcticons weight",
+    )
+    val IconTint = ColorSetting(
+        key = "icons.tint", autoLabel = "The pack's own colours",
+        title = "Icon colour", summary = "One colour for every icon of the pack (icons in the wallpaper's colours take theirs instead)",
+        section = "icons", keywords = "icon pack colour color tint",
+    )
+    val IconEdge = ChoiceSetting(
+        key = "icons.edge", default = "none",
+        options = listOf("none" to "None", "shadow" to "A soft shadow under each icon", "outline" to "A thin dark outline round each icon"),
+        title = "Shadow or outline", summary = "Keeps light line icons readable on a bright wallpaper",
+        section = "icons", keywords = "icon pack shadow outline edge contrast",
+    )
+    val IconPackShape = BoolSetting(
+        key = "icons.packShape", default = false,
+        title = "Cut icon-pack icons to the icon shape",
+        summary = "The shape of Settings › Theme › Icon shape (or a rounded square with the corners below)",
+        section = "icons", keywords = "icon pack shape corner mask clip",
+    )
+    val IconCorner = IntSetting(
+        key = "icons.corner", default = 24, min = 0, max = 50, step = 2, unit = "%",
+        title = "Corner radius", summary = "For the rounded square, when the icon shape is the phone's own",
+        section = "icons", keywords = "icon pack corner radius rounded",
+    )
+    val IconPlate = ChoiceSetting(
+        key = "icons.plate", default = "none",
+        options = listOf("none" to "None", "shape" to "A plate in the icon shape", "glass" to "A glass pane"),
+        title = "Plate behind icon-pack icons",
+        section = "icons", keywords = "icon pack plate background glass shape behind",
+    )
+    val IconPlateColour = ColorSetting(
+        key = "icons.plateColour", autoLabel = "Dark grey",
+        title = "Plate colour",
+        section = "icons", keywords = "icon pack plate colour color background",
+    )
+
+    // ---- 0.19.0 (D235): the drawer's grid, every number a setting ----
+    val DrawerLabelSize = IntSetting(
+        key = "drawer.labelSize", default = 11, min = 8, max = 16, unit = "sp",
+        title = "Label size",
+        section = "drawer", keywords = "drawer app label name text size font",
+    )
+    val DrawerLabelLines = IntSetting(
+        key = "drawer.labelLines", default = 1, min = 1, max = 2,
+        title = "Label lines", summary = "2: a long name wraps instead of being cut",
+        section = "drawer", keywords = "drawer app label name lines wrap two",
+    )
+    val DrawerRowGap = IntSetting(
+        key = "drawer.rowGap", default = 10, min = 0, max = 40, unit = "dp",
+        title = "Space between rows",
+        section = "drawer", keywords = "drawer grid spacing rows gap vertical",
+    )
+    val HomeLabelLines = IntSetting(
+        key = "home.labelLines", default = 1, min = 1, max = 2,
+        title = "Label lines", summary = "2: a long name wraps instead of being cut",
+        section = "home", keywords = "home app label name lines wrap two",
+    )
+
+    // ---- 0.19.0 (D234): the drawer's and the tabs' timing, every number a setting ----
+    val AnimDrawerShare = IntSetting(
+        key = "anim.drawerShare", default = 60, min = 0, max = 100, step = 5, unit = "%",
+        title = "Drawer: how far the apps come in while you swipe",
+        summary = "The rest plays once the drawer is open (100 %: all of it under your finger, as before 0.19.0)",
+        section = "animations", keywords = "animation drawer apps swipe follow finger share",
+    )
+    val AnimDrawerFinish = IntSetting(
+        key = "anim.drawerFinish", default = 350, min = 0, max = 1000, step = 25, unit = "ms",
+        title = "Drawer: how long the apps take to finish",
+        summary = "Once the drawer is open",
+        section = "animations", keywords = "animation drawer apps finish length duration slow",
+    )
+    val AnimDrawerStagger = IntSetting(
+        key = "anim.drawerStagger", default = 100, min = 0, max = 100, step = 5, unit = "%",
+        title = "Drawer: one after another",
+        summary = "0: all the apps together; 100 %: each a little after the one before, as the motion has it",
+        section = "animations", keywords = "animation drawer apps stagger delay cascade one after another",
+    )
+    val AnimDrawerCurve = ChoiceSetting(
+        key = "anim.drawerCurve", default = "even",
+        options = ARRIVAL_CURVES,
+        title = "Drawer: curve",
+        section = "animations", keywords = "animation drawer apps curve easing",
+    )
+    val AnimTabStagger = IntSetting(
+        key = "anim.tabStagger", default = 100, min = 0, max = 100, step = 5, unit = "%",
+        title = "Tab change: one after another",
+        summary = "0: all the apps together; 100 %: each a little after the one before",
+        section = "animations", keywords = "animation tab change stagger delay cascade",
+    )
+    val AnimTabCurve = ChoiceSetting(
+        key = "anim.tabCurve", default = "even",
+        options = ARRIVAL_CURVES,
+        title = "Tab change: curve",
+        section = "animations", keywords = "animation tab change curve easing",
+    )
+    val AnimResults = ChoiceSetting(
+        key = "anim.results", default = "off",
+        options = listOf(
+            "off" to "Off",
+            "wave" to "Wave: each grows in from a little small and low, one after the other",
+            "bounce" to "Bounce: each drops in from above, dips past its place and settles",
+            "shrinkPop" to "Pop: each grows from small, a little past its size, and settles",
+            "zoomPop" to "Zoom pop: each shrinks from large, a little under its size, and settles",
+            "wobble" to "Wobble: each swings upright from a tilt, the next one tilted the other way",
+            "slideWave" to "Slide: they slide in from the side as they fade in",
+        ),
+        title = "Search results and suggestions",
+        summary = "As the results change while you type. The suggested apps play it as search opens, under your finger",
+        section = "animations", keywords = "animation search results suggestions words rows wave bounce wobble pop",
+    )
+    val AnimResultsSpeed = IntSetting(
+        key = "anim.resultsSpeed", default = 100, min = 50, max = 200, step = 10, unit = "%",
+        title = "Search results: speed",
+        section = "animations", keywords = "animation speed search results",
+    )
+    val AnimMenu = ChoiceSetting(
+        key = "anim.menu", default = "drop",
+        options = listOf(
+            "drop" to "Drop: grows out of the icon, wider and taller a little out of step (as before)",
+            "bounce" to "Bounce: grows past its size and settles back",
+            "zoom" to "Zoom: grows out of the icon from a point",
+            "slide" to "Slide: slides out of the icon",
+            "fade" to "Fade",
+        ),
+        title = "Long-press menu of an app",
+        section = "animations", keywords = "animation menu long press popup app bounce zoom slide fade",
+    )
+    val AnimMenuSpeed = IntSetting(
+        key = "anim.menuSpeed", default = 100, min = 50, max = 200, step = 10, unit = "%",
+        title = "Long-press menu: speed",
+        section = "animations", keywords = "animation speed menu popup",
+    )
+    val AnimFolder = ChoiceSetting(
+        key = "anim.folder", default = "grow",
+        options = listOf(
+            "grow" to "Grow: out of the folder you tapped, and back into it (as before)",
+            "slide" to "Slide: up from below",
+            "zoom" to "Zoom: from the middle of the screen",
+            "flip" to "Flip: turns over like a page",
+            "fade" to "Fade",
+        ),
+        title = "Opening a folder",
+        section = "animations", keywords = "animation folder open panel grow slide zoom flip fade",
+    )
+    val AnimFolderApps = ChoiceSetting(
+        key = "anim.folderApps", default = "off",
+        options = arrivalMotions,
+        title = "Apps in an opening folder",
+        section = "animations", keywords = "animation folder apps icons arrive stagger spring domino shockwave rain",
+    )
+    val AnimFolderSpeed = IntSetting(
+        key = "anim.folderSpeed", default = 100, min = 50, max = 200, step = 10, unit = "%",
+        title = "Folders: speed",
+        section = "animations", keywords = "animation speed folder",
+    )
+
     val WidgetBackground = ChoiceSetting(
         key = "widgets.background", default = "none",
         options = listOf("none" to "None: on the wallpaper, like the clock", "glass" to "A liquid glass card"),
@@ -1018,7 +1236,7 @@ object LauncherSettings {
         key = "drawer.work", default = "tab",
         options = listOf("tab" to "On their own page", "merged" to "Mixed with other apps", "hidden" to "Hidden"),
         title = "Work profile apps",
-        section = "drawer", keywords = "work profile island tab page",
+        section = "drawer", keywords = "work profile vault tab page",
     )
     val DrawerCloseOnLaunch = BoolSetting(
         key = "drawer.closeOnLaunch", default = true,
@@ -2042,6 +2260,45 @@ object LauncherSettings {
         key = "state.keyboardWallpaperThemes", default = "",
         title = "Keyboard wallpaper themes WM Keyboard has", section = "state", hidden = true,
     )
+    /**
+     * 0.17.0 (D220): where the two pictures WM Keyboard reads go (`KeyboardPicturePlace`). Until 0.16.1 always
+     * Pictures/Liquid Launcher, which put them in the gallery at every wallpaper.
+     */
+    val KeyboardWallpaperPlace = ChoiceSetting(
+        key = "keyboard.wallpaperPlace", default = "pictures",
+        options = listOf(
+            "pictures" to "Pictures/Liquid Launcher",
+            "hidden" to "Hidden from galleries",
+            "custom" to "Another folder\u2026",
+        ),
+        title = "Where the keyboard's pictures go",
+        summary = "The two pictures WM Keyboard reads behind its keys. Pictures/Liquid Launcher: your gallery shows them. Hidden " +
+            "from galleries: Pictures/.Liquid Launcher, which no gallery lists; WM Keyboard can read it only with All files access, " +
+            "so the launcher checks that first and tests it (if the keys lose the picture, it comes back and the launcher says " +
+            "so). Another folder: the folder of Pictures named below. Each place has its own two themes to add in WM Keyboard",
+        section = "keyboard", keywords = "keyboard wallpaper pictures folder gallery hidden nomedia photos where place all files access",
+    )
+    val KeyboardWallpaperFolder = TextSetting(
+        key = "keyboard.wallpaperFolder", default = "Keyboard", placeholder = "Keyboard",
+        title = "Folder of Pictures for the keyboard's pictures",
+        summary = "Used with \"Another folder\u2026\": a folder inside Pictures, made if needed (a / for a folder inside a folder)",
+        section = "keyboard", keywords = "keyboard wallpaper pictures folder name another",
+    )
+    /** 0.17.0 (D220): where the pictures are now ("pictures", "hidden", "custom:<folder>"; empty: Pictures/Liquid Launcher). */
+    val KeyboardWallpaperPlaceNow = TextSetting(
+        key = "state.keyboardWallpaperPlace", default = "",
+        title = "Where the keyboard's pictures are", section = "state", hidden = true,
+    )
+    /** 0.17.0 (D220): what the last check of the place found, for Settings (and whether Med saw the picture on the keys). */
+    val KeyboardWallpaperPlaceCheck = TextSetting(
+        key = "state.keyboardWallpaperPlaceCheck", default = "",
+        title = "The keyboard pictures' place, last check", section = "state", hidden = true,
+    )
+    /** 0.17.0 (D220): Med's answer to "do the keys show your wallpaper?" in a hidden folder ("yes", "no"; empty: not asked). */
+    val KeyboardWallpaperHiddenSeen = TextSetting(
+        key = "state.keyboardWallpaperHiddenSeen", default = "",
+        title = "Keyboard picture seen from a hidden folder", section = "state", hidden = true,
+    )
 
     /** 0.11.2: the heights the keyboard opened at lately (px, newest last); search's field waits at the lowest. */
     val SearchKeyboardOpenings = StringListSetting(
@@ -2146,14 +2403,26 @@ object LauncherSettings {
             "Each wallpaper can have its own while you place it. 0 keeps it still",
         section = "wallpaper", keywords = "wallpaper parallax scroll pages move slide",
     )
-    /** The transitions a wallpaper or layout change can use (0.16.0: shared by both settings; "pill" is new). */
-    private val transitionStyles = listOf(
+    /** The transitions a wallpaper or layout change can use (0.16.0: shared by both settings; "pill" is new; 0.19.0: public for the Slices picker's list editor). */
+    val transitionStyles = listOf(
         "liquid" to "Liquid: blurs away as the new screen settles",
         "ripple" to "Ripple: a wave from the picture you tapped",
         "pill" to "Liquid wipe: grows out of the pill",
         "ink" to "Ink: dissolves in soft clouds",
         "shine" to "Shine: a pane of glass sweeps across",
         "melt" to "Melt: runs down like paint",
+        // 0.18.0 (Phase 5): from gl-transitions (MIT), and the launcher's own shatter and sand.
+        "burn" to "Burn: it burns away in glowing patches",
+        "glitch" to "Glitch: colour-shifted blocks as it fades",
+        "crosswarp" to "Cross warp: it zooms away, sweeping from right to left",
+        "pixelate" to "Pixelate: it breaks into squares as it fades",
+        "iris" to "Iris: a soft circle opens from where you tapped",
+        "slats" to "Slats: the new screen shows through widening slats",
+        "wipe" to "Wipe: a soft diagonal wipe",
+        "perlin" to "Noise: the new screen appears through blobs",
+        "zoomblur" to "Zoom blur: it streaks away into a blur",
+        "shatter" to "Shatter: it breaks into tiles that drop away",
+        "sand" to "Sand: it blows away as grains (Sand pattern below)",
         "zoom" to "Zoom: you pass through the old screen",
         "depth" to "Depth: the old one sinks, the new one comes forward",
         "slide" to "Slide",
@@ -2166,6 +2435,29 @@ object LauncherSettings {
         title = "Transition",
         summary = "When the wallpaper or the layout changes: wallpaper, icons and widgets change together. Ripple, ink, shine and melt run on the GPU",
         section = "wallpaper", keywords = "wallpaper transition crossfade fade animation layout switch",
+    )
+    /** 0.18.0 (Phase 4): what the home menu's Wallpaper opens. */
+    val WallpaperPicker = ChoiceSetting(
+        key = "wallpaper.picker", default = "slices",
+        options = listOf(
+            "slices" to "Slices: the whole library as tall slices; tap one to put it on, hold it to place it first",
+            "strip" to "The strip: favourites and recent wallpapers in one row (as before 0.18.0)",
+        ),
+        title = "Wallpaper from the home menu",
+        summary = "Hold empty space › Wallpaper. What a tap in Slices does is in Slices picker, below",
+        section = "wallpaper", keywords = "wallpaper picker slices strip skwd home menu quick switch",
+    )
+    /** 0.18.0 (Phase 5): the shape the sand flies in. */
+    val WallpaperSandPattern = ChoiceSetting(
+        key = "wallpaper.sandPattern", default = "random",
+        options = listOf(
+            "random" to "A different one each time",
+            "tornado" to "Tornado", "galaxy" to "Galaxy", "mobius" to "Möbius", "helix" to "Helix",
+            "bloom" to "Bloom", "donut" to "Donut", "maelstrom" to "Maelstrom", "murmuration" to "Murmuration",
+        ),
+        title = "Sand pattern",
+        summary = "For the Sand transition: the grains of the old screen fly off along it",
+        section = "wallpaper", keywords = "wallpaper transition sand particles grains tornado galaxy mobius helix bloom donut maelstrom murmuration",
     )
     val WallpaperTransitionMs = IntSetting(
         key = "wallpaper.transitionMs", default = 520, min = 200, max = 1400, step = 40, unit = "ms",
@@ -2192,11 +2484,13 @@ object LauncherSettings {
             "favourites" to "Favourites",
             "recent" to "Recently used",
             "all" to "Everything in the library",
-            "folders" to "Linked phone folders",
-            "collection" to "This layout's collection",
+            // 0.17.0 (D219): every linked folder (the phone's and the Vault's); a layout's own folder is "This layout's pictures".
+            "folders" to "All linked folders",
+            // 0.17.0 (D219): the layout's source: its collection, phone folder or Vault folder (none: its favourites).
+            "collection" to "This layout's pictures",
         ),
         title = "Change between",
-        section = "wallpaper", keywords = "wallpaper rotation pool favourites folder",
+        section = "wallpaper", keywords = "wallpaper rotation pool favourites folder vault layout source pictures",
     )
     val WallpaperRotationShuffle = BoolSetting(
         key = "wallpaper.rotationShuffle", default = true,
@@ -2238,9 +2532,9 @@ object LauncherSettings {
     val LayoutsOwnCollection = BoolSetting(
         key = "layouts.ownCollection", default = true,
         title = "Each layout has its own collection",
-        summary = "The library opens on the collection of the layout you are in (All is one tap away). Each layout gets one " +
-            "named after it; hold a collection's chip in the library to give it to the layout you are in",
-        section = "wallpaperLayout", keywords = "layout collection library filter per layout",
+        summary = "A new layout gets a collection named after it, where its pictures come from. Any collection, phone folder or " +
+            "Vault folder can be a layout's instead: hold its chip in the library, or choose under Layouts",
+        section = "wallpaperLayout", keywords = "layout collection library filter per layout source folder vault pictures from",
     )
     val LayoutsTransition = ChoiceSetting(
         key = "layouts.transition", default = "same",
@@ -2267,14 +2561,14 @@ object LauncherSettings {
         section = "wallpaperLayout", keywords = "wallpaper tint strength amount layout look",
     )
 
-    // ---- 0.16.0 (D205): folders and Island (Settings › Wallpaper and layouts › Folders and Island) ----
+    // ---- 0.16.0 (D205), 0.17.0 (D219): linked folders, the phone's and Liquid Vault's (Settings › Wallpaper and layouts › Folders and Vault) ----
 
     val WallpaperStripFolders = BoolSetting(
         key = "wallpaper.stripFolders", default = true,
         title = "Newest pictures of your folders in the wallpaper strip",
-        summary = "After your favourites and recent ones, the newest pictures of the folders the layout uses (Island's too); " +
-            "shown from what was last seen there, so the strip opens at once",
-        section = "wallpaperFolders", keywords = "wallpaper strip folders newest island insular",
+        summary = "After your favourites and recent ones, the newest pictures of the layout's folder (of every linked folder, phone " +
+            "and Vault, when its pictures come from elsewhere); shown from what was last seen there, so the strip opens at once",
+        section = "wallpaperFolders", keywords = "wallpaper strip folders newest vault",
     )
     val WallpaperStripFolderCount = IntSetting(
         key = "wallpaper.stripFolderCount", default = 6, min = 3, max = 12, step = 1,
@@ -2525,6 +2819,9 @@ object LauncherSettings {
     val WallpaperLockPicture = TextSetting(key = "wallpaper.lockPicture", default = "", title = "Lock screen picture", section = "state", hidden = true)
     /** 0.16.0 (D202): per-layout wallpapers, recents and collections were set up once. */
     val Migrated0160 = BoolSetting(key = "state.migrated0160", default = false, title = "Wallpaper per layout set up", section = "state", hidden = true)
+
+    /** 0.17.0 (D219): each layout's collection and folders folded into one source, once. */
+    val Migrated0170 = BoolSetting(key = "state.migrated0170", default = false, title = "One picture source per layout set up", section = "state", hidden = true)
 
     // ---- Study companion ----
 
@@ -3030,6 +3327,137 @@ object LauncherSettings {
         section = "layouts", keywords = "layouts auto save keep changes",
     )
 
+    // ---- 0.19.0 (D233): the Slices picker, every number a setting (the Design lab's sliders and more) ----
+
+    val SlicesHeight = IntSetting(
+        key = "slices.height", default = 55, min = 30, max = 80, step = 1, unit = "%",
+        title = "Slice height", summary = "Of the screen's height",
+        section = "slices", keywords = "slices picker wallpaper height tall size",
+    )
+    val SlicesCollapsed = IntSetting(
+        key = "slices.collapsed", default = 64, min = 24, max = 160, step = 2, unit = "dp",
+        title = "Width of the other slices", summary = "The slices beside the one in the middle",
+        section = "slices", keywords = "slices picker collapsed width narrow",
+    )
+    val SlicesOpen = IntSetting(
+        key = "slices.open", default = 70, min = 40, max = 95, step = 1, unit = "%",
+        title = "Width of the middle slice", summary = "Of the screen's width",
+        section = "slices", keywords = "slices picker open width expanded middle",
+    )
+    val SlicesSkew = IntSetting(
+        key = "slices.skew", default = 24, min = -60, max = 60, step = 2, unit = "dp",
+        title = "Slant", summary = "How far the top of each slice leans right (negative: left)",
+        section = "slices", keywords = "slices picker skew slant lean parallelogram",
+    )
+    val SlicesSpacing = IntSetting(
+        key = "slices.spacing", default = 0, min = 0, max = 40, step = 1, unit = "dp",
+        title = "Space between slices",
+        section = "slices", keywords = "slices picker spacing gap",
+    )
+    val SlicesX = IntSetting(
+        key = "slices.x", default = 0, min = -150, max = 150, step = 2, unit = "dp",
+        title = "Position across", summary = "Moves the strip left (negative) or right",
+        section = "slices", keywords = "slices picker position x horizontal left right offset",
+    )
+    val SlicesY = IntSetting(
+        key = "slices.y", default = 46, min = 20, max = 80, step = 1, unit = "%",
+        title = "Position up and down", summary = "Where the middle of the strip sits, from the top of the screen",
+        section = "slices", keywords = "slices picker position y vertical height offset",
+    )
+    val SlicesCurve = IntSetting(
+        key = "slices.curve", default = 0, min = -120, max = 120, step = 2, unit = "dp",
+        title = "Curve", summary = "The slices away from the middle sit lower (a smile) or higher (negative: an arch)",
+        section = "slices", keywords = "slices picker curve arc bend smile arch",
+    )
+    val SlicesWobble = IntSetting(
+        key = "slices.wobble", default = 100, min = 0, max = 150, step = 5, unit = "%",
+        title = "Wobble", summary = "How much the slices bend with the speed and bounce when they stop (0: straight and still)",
+        section = "slices", keywords = "slices picker wobble bounce bend spring jelly",
+    )
+    val SlicesBlur = IntSetting(
+        key = "slices.blur", default = 0, min = 0, max = 60, step = 2, unit = "dp",
+        title = "Blur behind the slices", summary = "0: off, the home screen shows behind them. Otherwise a blurred copy of the picture in the middle",
+        section = "slices", keywords = "slices picker blur background behind",
+    )
+    val SlicesDim = IntSetting(
+        key = "slices.dim", default = 45, min = 0, max = 90, step = 5, unit = "%",
+        title = "Dim behind the slices", summary = "Darkens what is behind, so the slices and the buttons stand out",
+        section = "slices", keywords = "slices picker dim dark background veil",
+    )
+    val SlicesDots = BoolSetting(
+        key = "slices.dots", default = true,
+        title = "Colour dots", summary = "At the bottom: one dot per main colour of your pictures, to show only those",
+        section = "slices", keywords = "slices picker colour color filter dots",
+    )
+    val SlicesApplyTo = ChoiceSetting(
+        key = "slices.applyTo", default = "auto",
+        options = listOf(
+            "auto" to "As Settings › Wallpaper says (the lock screen too or not)",
+            "home" to "Home screen",
+            "lock" to "Lock screen",
+            "both" to "Both",
+        ),
+        title = "A tap applies the picture to",
+        section = "slices", keywords = "slices picker apply home lock both screen",
+    )
+    val SlicesTransitionMode = ChoiceSetting(
+        key = "slices.transitionMode", default = "fixed",
+        options = listOf(
+            "fixed" to "One transition (below)",
+            "list" to "My list, in order",
+            "shuffle" to "My list, shuffled",
+            "random" to "Any transition, at random",
+        ),
+        title = "Transition when you tap",
+        summary = "The picture changes at once, with this transition (a long press places it first)",
+        section = "slices", keywords = "slices picker transition random list order shuffle",
+    )
+    val SlicesTransition = ChoiceSetting(
+        key = "slices.transition", default = "same",
+        options = listOf("same" to "The wallpaper's transition (Settings › Wallpaper)") + transitionStyles.filter { it.first != "none" },
+        title = "The one transition",
+        section = "slices", keywords = "slices picker transition fixed one",
+    )
+    val SlicesTransitionList = StringListSetting(
+        key = "slices.transitionList", default = listOf("liquid", "ripple", "ink", "sand"),
+        title = "My transitions",
+        section = "state", keywords = "slices picker transition list mine", hidden = true,
+    )
+    val SlicesListAt = IntSetting(
+        key = "slices.listAt", default = 0, min = 0, max = 1000,
+        title = "Where the Slices picker is in your list of transitions",
+        section = "state", hidden = true,
+    )
+    val SlicesSpeed = IntSetting(
+        key = "slices.speed", default = 100, min = 40, max = 250, step = 10, unit = "%",
+        title = "Transition length", summary = "Against the wallpaper's transition length (60 %: fast, 160 %: slow)",
+        section = "slices", keywords = "slices picker transition speed length slow fast",
+    )
+
+    // ---- 0.19.0 (D232): restart timer ----
+
+    val RestartEvery = ChoiceSetting(
+        key = "restart.every", default = "off",
+        options = listOf(
+            "off" to "Off",
+            "6h" to "Every 6 hours",
+            "12h" to "Every 12 hours",
+            "24h" to "Every 24 hours",
+            "night" to "Every night, at the time below",
+        ),
+        title = "Restart the launcher by itself",
+        summary = "Only while the screen is off and another app was in front, never during a transition. Your layout, settings, " +
+            "wallpaper and the debug log are kept; the redirect comes back by itself. Each restart is a line in the debug log",
+        section = "restart", keywords = "restart reboot relaunch fresh memory timer every night hours schedule",
+    )
+    val RestartNightAt = ChoiceSetting(
+        key = "restart.nightAt", default = "240",
+        options = (0 until 48).map { half -> (half * 30).toString() to "%02d:%02d".format(java.util.Locale.ROOT, half / 2, (half % 2) * 30) },
+        title = "Night restart at",
+        summary = "If the screen is on then, it waits for the screen to go off (until four hours later; otherwise the next night)",
+        section = "restart", keywords = "restart night time hour clock",
+    )
+
     // ---- Debug log ----
 
     val LogEnabled = BoolSetting(
@@ -3118,6 +3546,10 @@ object LauncherSettings {
         GestureSwipeUp, GestureSwipeDown, GestureDoubleTap, GestureLongPress,
         GesturePinchIn, GesturePinchOut, GestureTwoUp, GestureTwoDown, GestureEdgeLeftUp, GestureEdgeLeftDown, GestureEdgeRightUp, GestureEdgeRightDown, GestureEdgeWidth,
         HapticsEnabled, HapticsStrength, HapticDrawer, HapticPickUp, LaunchAnimation, MotionStyle, MotionSpeed, UpdatesDaily,
+        AnimDrawerApps, AnimTabApps, AnimTabSpeed, AnimResults, AnimResultsSpeed, AnimMenu, AnimMenuSpeed, AnimFolder, AnimFolderApps, AnimFolderSpeed,
+        IconThickness, IconTint, IconEdge, IconPackShape, IconCorner, IconPlate, IconPlateColour,
+        DrawerLabelSize, DrawerLabelLines, DrawerRowGap, HomeLabelLines,
+        AnimDrawerShare, AnimDrawerFinish, AnimDrawerStagger, AnimDrawerCurve, AnimTabStagger, AnimTabCurve,
         WidgetBackground, WidgetRestyle,
         PillEnabled, PillSlots, PillPosition, PillOffset, PillWidth, PillHeight, PillCorner, PillIconSize,
         SearchCards,
@@ -3138,11 +3570,12 @@ object LauncherSettings {
         SearchFindSettings, SearchFindContacts, SearchFindEvents, SearchFindNotes, SearchFindCards, SearchContactsAsked, SearchField, SearchOpenKeyboard, SearchBlur, SearchDim, SearchHomeScale,
         SearchClaude, SearchClaudeTarget, SearchClipboard, SearchEngine, SearchKeyboardHeight, SearchKeyboardOpenings, WallpaperSheetTall,
         KeyboardWallpaper, KeyboardWallpaperLook, KeyboardWallpaperSlot, KeyboardWallpaperLast, KeyboardWallpaperThemes,
+        KeyboardWallpaperPlace, KeyboardWallpaperFolder, KeyboardWallpaperPlaceNow, KeyboardWallpaperPlaceCheck, KeyboardWallpaperHiddenSeen,
         HomeMenuSetup, HomeMenuActions, HomeMenuLabels, HomeMenuSink,
-        WallpaperHomeBlur, WallpaperHomeDim, WallpaperLockToo, WallpaperSystemWrite, WallpaperHistory, WallpaperLibrarySort, WallpaperParallax, WallpaperTransition, WallpaperTransitionMs,
+        WallpaperHomeBlur, WallpaperHomeDim, WallpaperLockToo, WallpaperSystemWrite, WallpaperHistory, WallpaperLibrarySort, WallpaperParallax, WallpaperPicker, WallpaperTransition, WallpaperSandPattern, WallpaperTransitionMs,
         WallpaperRotation, WallpaperRotationPool, WallpaperRotationShuffle, WallpaperRotationMinutes, WallpaperRotationTimes, LayoutsAutoSave,
         LayoutsOwnWallpaper, LayoutsOwnRecents, LayoutsOwnCollection, LayoutsTransition, WallpaperHomeSaturation, WallpaperHomeTint, WallpaperHomeTintAmount,
-        WallpaperLockMode, WallpaperLockPicture, Migrated0160, WallpaperStripFolders, WallpaperStripFolderCount,
+        WallpaperLockMode, WallpaperLockPicture, Migrated0160, Migrated0170, WallpaperStripFolders, WallpaperStripFolderCount,
         VideoGlass, VideoStillSeconds, VideoPauseSaver, VideoPauseBelow, VideoOnlyCharging, VideoReencode, VideoMaxHeight, VideoMaxFps, VideoMeasured,
         CalendarSize, CalendarView, CalendarMondayFirst, CalendarWeekNumbers, CalendarDensity, CalendarGlass, CalendarCorner, CalendarToday,
         CalendarMarks, CalendarHijri, CalendarDim, CalendarBounce, CalendarHidden, CalendarColours,
@@ -3169,7 +3602,9 @@ object LauncherSettings {
         WallpaperEffect, WallpaperEffectAmount, WallpaperEffectSpeed, WallpaperEffectBrightness, WallpaperEffectSize,
         WallpaperEffectColour, WallpaperEffectReact,
     ) + GlassDefault.settings + glassSurfaces.flatMap { it.settings } + listOf(
-        LogEnabled, LogVerbosity, LogSize,
+        LogEnabled, LogVerbosity, LogSize, RestartEvery, RestartNightAt,
+        SlicesHeight, SlicesCollapsed, SlicesOpen, SlicesSkew, SlicesSpacing, SlicesX, SlicesY, SlicesCurve, SlicesWobble,
+        SlicesBlur, SlicesDim, SlicesDots, SlicesApplyTo, SlicesTransitionMode, SlicesTransition, SlicesTransitionList, SlicesListAt, SlicesSpeed,
         RecentlyChanged, LastSystemLauncherVersion, LastSystemLauncher, DetectorVerified,
         StatsKey, StatsHomeSeen, StatsHomeUnseen, StatsRecentsSeen, StatsRecentsUnseen, StatsInterrupted, StatsFallbacks, StatsReopened, SetupAppLaunchDone, SetupEmptyHomeDone, SetupMacrosDone,
     )
