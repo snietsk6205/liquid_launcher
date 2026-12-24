@@ -45,32 +45,20 @@ feature/<name>      screens (home, settings, …), each depending on core module
 - Everything about the workflow (markers, caches, emulator test, release notes from CHANGELOG): the
   **github-fast-ci** skill.
 
-## 4. A local type check without the Android SDK
+## 4. Building in a cloud session
 
-Cloud sessions may not be able to run Gradle (Google's Maven was blocked in early sessions; even when reachable, a
-full Android build there is slow). Liquid Launcher's `tools/typecheck/` compiles every Kotlin source in ~40 s
-against JetBrains' Compose **desktop** jars, Robolectric's `android-all` jar and small stubs:
-
-- `fetch.sh` downloads a fixed jar set from Maven Central once per session (Kotlin compiler + Compose compiler
-  plugin, Compose desktop, android-all, backdrop's desktop jar, JUnit), with retries.
-- `tc.sh` compiles everything with stubs, prints "N errors, M new" against `baseline.txt` (the known gaps of the
-  desktop APIs, e.g. `painterResource(Int)`, dynamic colour schemes) and runs the module lint. Only new errors
-  matter.
-- `ut.sh [TestName…]` compiles the plain-JVM modules with their tests and runs JUnit.
-- `stubs/*.kt`: just enough of the AndroidX APIs the code uses (activity, datastore, core, `LocalContext`,
-  `LocalView`, `AndroidView`, CameraX…), written from the libraries' real sources (download the
-  `-sources.jar` from Google Maven to get signatures right).
-- A clean result is not a build: resources, manifests, AGP and Android-only APIs are checked only by CI. Push with
-  `[smoke]` when behaviour needs the emulator.
-
-For a new project, copy `tools/typecheck/` from Liquid Launcher, change the module list and the jar set, record a
-new baseline (`tc.sh baseline`) and keep it in the repo.
+A real build works there: copy `ci/cloud-setup.sh` from Liquid Launcher. It installs the Android SDK and points Gradle
+at Google's mirror of Maven Central (which refuses cloud machines at times) in about 20 seconds. Then run the same Gradle
+command as CI before every push.
 
 ## 5. Tests
 
 - JUnit 4 on the plain-JVM modules: parsing, maths, state machines, the settings map, migrations, naming. Include
   a locale test for anything written into file names: format numbers with `Locale.ROOT`, or a phone set to Arabic
   writes Arabic-Indic digits.
+- Picture tests (Robolectric + Roborazzi) for screens: draw the composable at the phone's size on the JVM, compare with a
+  saved PNG, and look at the PNG before saving it. Keep the parts of a screen free of the controller so a test can draw
+  them alone. Live glass shaders are not judged this way.
 - The emulator test (shell, in CI) checks real behaviour end to end, waits for conditions instead of sleeping, and
   ends with each section's time and its slow waits; see the github-fast-ci skill.
 

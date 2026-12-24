@@ -67,10 +67,8 @@ layout switch, hours for an update). Use them instead of toasts for things that 
 |---|---|---|
 | `DECISIONS.md` | every choice made without asking | `\| D<n> \| date \| decision \| why \| cost to reverse \|`, newest at the bottom; "(open, Q<n>)" when a question in the questions doc still decides it; "Revises D<n>" when it replaces one |
 | `CHANGELOG.md` | what changed, for the user | `## <version> — <date>`, then `### Added`, `### Changed`, `### Removed`, `### Fixed`; items in plain words saying where things are (Settings › Entry › Page › Tab); a version built but not released alone gets `*Not published on its own: …*` under its heading |
-| session log (`docs/FABLE_LOG.md`) | one entry per session or feedback round | what was asked (quoted), what the user's log showed (numbers), a table `\| # \| Point \| State \| What \|` (Done / Done; on the phone, to see / Partly / Not started / Looked into, not changed), known limits, **Questions for Med**, **Exact next step** |
-| `docs/07-questions.md` | open questions | table `\| # \| Question \| Default if no answer \|`: work continues with the default |
-| `docs/NEXT_SESSION_PROMPT.md` | brief for the next session | what to read first (15 min max), how we work, what to do in order, the end-of-session checklist |
-| design docs `docs/01-…07-` | feasibility, screens, settings tree, roadmap with "what to test" per phase | Markdown, readable on the phone in GitHub |
+| `docs/STATUS.md` | one short page: open requests with their proof, the phone's numbers by version, what waits for the phone | updated in the same commit as the change; replaces session logs, briefs, a roadmap and a questions list, which grew to 280 KB nobody could read |
+| `CLAUDE.md` | commands, traps and rules Claude cannot find in the code | under 60 lines |
 
 Comments in the code carry the version and decision that explain them (`// 0.15.2 (D194): …`), and the reason, with
 the measurement when there was one.
