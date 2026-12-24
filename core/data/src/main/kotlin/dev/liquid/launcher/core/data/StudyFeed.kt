@@ -93,37 +93,6 @@ object StudyFeedParser {
     }
 }
 
-/** How full a module's absence tube is (B2). */
-data class AbsenceLevel(
-    val module: String,
-    val absent: Int,
-    /** Sessions of the module this semester; null while unknown (then only the count is shown). */
-    val total: Int?,
-    /** absences ÷ total, or null. */
-    val rate: Double?,
-    /** rate ÷ limit, 0 and up (above 1: past the limit), or null. */
-    val fill: Double?,
-    /** "green" below 0.5, "amber" from 0.5 to 0.8, "red" above 0.8, "unknown" without a total. */
-    val band: String,
-)
-
-object AbsenceMeter {
-    /** The tubes of [absences] (B2): rate = absent / total, fill = rate / limit. */
-    fun levels(absences: FeedAbsences): List<AbsenceLevel> = absences.modules.filter { it.name.isNotBlank() }.map { m ->
-        val total = m.total?.takeIf { it > 0 }
-        val rate = total?.let { m.absent.toDouble() / it }
-        val limit = absences.limit.takeIf { it > 0.0 } ?: 0.20
-        val fill = rate?.let { it / limit }
-        val band = when {
-            fill == null -> "unknown"
-            fill > 0.8 -> "red"
-            fill >= 0.5 -> "amber"
-            else -> "green"
-        }
-        AbsenceLevel(m.name.trim(), m.absent, total, rate, fill, band)
-    }
-}
-
 object Grades {
     /**
      * The weighted average (E2), Σ cᵢxᵢ / Σ cᵢ over the grades with a mark, or null while any of those has no

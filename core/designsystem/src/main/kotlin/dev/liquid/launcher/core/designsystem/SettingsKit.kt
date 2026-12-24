@@ -683,36 +683,6 @@ fun KitSegments(labels: List<String>, selected: Int, modifier: Modifier = Modifi
     }
 }
 
-/**
- * Choices as chips (WM Keyboard's "Tap | Key | Click"): the chosen one washed in the place's hue with a tick; scrolls
- * sideways when they do not fit.
- */
-@Composable
-fun KitChips(options: List<Pair<String, String>>, selected: (String) -> Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onChoose: (String) -> Unit) {
-    val accent = kitAccent()
-    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-        options.forEach { (option, label) ->
-            val on = selected(option)
-            val shape = RoundedCornerShape(12.dp)
-            Row(
-                Modifier
-                    .clip(shape)
-                    .background(if (on) accent.copy(alpha = 0.22f) else Color.Transparent)
-                    .border(1.dp, if (on) accent.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant, shape)
-                    .clickable(enabled = enabled) { onChoose(option) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (on) {
-                    LauncherIcon(LauncherIcons.Check, contentDescription = null, size = 16.dp, tint = if (kitDark()) accent else lerp(accent, Color.Black, 0.3f))
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
 /** A row that folds a group's fine tuning open or closed; its chevron turns. */
 @Composable
 fun KitFoldRow(title: String, summary: String, open: Boolean, onToggle: () -> Unit) {

@@ -21,7 +21,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
@@ -31,7 +30,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.LayerBackdrop
-import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import dev.liquid.launcher.core.common.WallpaperPalette
 import kotlin.math.max
@@ -165,39 +163,6 @@ fun liquidStyle(role: LiquidRole, look: LiquidLook): GlassStyle {
 /** Liquid glass of [role] on any element. */
 fun Modifier.liquid(backdrop: Backdrop, role: LiquidRole, shape: CornerBasedShape, look: LiquidLook, exported: LayerBackdrop? = null): Modifier =
     liquidGlass(backdrop, shape, liquidStyle(role, look), exported)
-
-/**
- * Liquid glass whose outline is any [shape] (read while drawing, so it can morph every frame without recomposing),
- * for the sheet whose top edge bulges. The bending follows [radii]'s rounded rectangle under [headroom]; where the
- * outline leaves it (the bulge), the glass is blur and tint with the rim of light.
- */
-fun Modifier.liquidMorph(
-    backdrop: Backdrop,
-    shape: () -> Shape,
-    radii: CornerBasedShape,
-    style: GlassStyle,
-    exported: LayerBackdrop? = null,
-    /** Room above the slab, in pixels, left for the bulge (the slab's refraction starts below it). */
-    headroom: Float = 0f,
-): Modifier =
-    drawBackdrop(
-        backdrop = backdrop,
-        shape = shape,
-        highlight = rimOf(style),
-        shadow = shadowOf(style),
-        innerShadow = glowOf(style),
-        exportedBackdrop = exported,
-        effects = {
-            look(style)
-            if (style.quality == GlassQuality.Full) {
-                if (style.blur > 0.dp) blur(style.blur.toPx())
-                realGlass(radii, style, insetTop = headroom)
-            } else {
-                blur(maxOf(style.blur, 12.dp).toPx())
-            }
-        },
-        onDrawSurface = { drawRect(style.tint) },
-    )
 
 /** A press that squashes like a drop and wobbles back (the launcher's press feel, for the kit). */
 @Composable
