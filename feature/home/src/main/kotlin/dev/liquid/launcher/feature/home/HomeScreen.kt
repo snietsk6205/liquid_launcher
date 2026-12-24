@@ -976,7 +976,8 @@ private fun HomeScreenBody(
         // A sheet rising from the bottom (Today, layouts, clock gallery) puts the pill away instead of
         // showing it through its glass (0.6.4).
         // The study hub is not one of them: it grows out of the pill itself, which fades under it (0.9.1).
-        val sheetUp = !pill.top && (controller.layoutsSheet || controller.widgetPicker || controller.clockStudio != null)
+        // 0.20.0 (D237): nor is the Slices picker, whose own bar takes the pill's place.
+        val sheetUp = !pill.top && (controller.layoutsSheet || controller.widgetPicker || controller.clockStudio != null || controller.wallpaperSlices)
         val pillAway by androidx.compose.animation.core.animateFloatAsState(if (sheetUp) 1f else 0f, label = "pillAway")
         val barModifier = Modifier
             .align(if (pill.top) Alignment.TopCenter else Alignment.BottomCenter)

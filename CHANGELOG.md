@@ -6,6 +6,22 @@ Updates screen shows it before you install, and the launcher shows it once after
 
 Versions marked *not published on its own* were built but came to the phone inside the next release.
 
+## 0.20.0 — 2026-12-24
+
+### Added
+- **Recent** in the Slices wallpaper picker: one tap shows the pictures you used last, newest first (the layout's own when
+  each layout has its own recents). Tap again for all pictures.
+- **Filter** in the Slices picker: all, recent, favourites, pictures, videos or folders, each with its number, together
+  with a colour. The line at the top says what is shown.
+
+### Changed
+- The Slices picker's buttons are one bar with names (Recent, Filter, Shuffle, Library, Adjust), close under the slices.
+  The pill makes room for it. With a panel open the bar goes down, so more of the slices stays visible.
+
+### Removed
+- The row of colour dots at the bottom of the picker, and its switch: the colours are in Filter.
+- The Design lab (Settings › Diagnostics): its sliders are in the picker's Adjust and in Settings since 0.19.0.
+
 ## 0.19.0 — 2026-12-18
 
 ### Added

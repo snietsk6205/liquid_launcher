@@ -3,6 +3,8 @@ package dev.liquid.launcher.feature.home
 import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -11,7 +13,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,9 +23,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -39,8 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -48,23 +51,17 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
 import dev.liquid.launcher.core.common.DebugLog
+import dev.liquid.launcher.core.data.ColourFamily
 import dev.liquid.launcher.core.data.WallpaperItem
 import dev.liquid.launcher.core.data.WallpaperLibraryOps
-import dev.liquid.launcher.core.designsystem.LauncherIcons
 import dev.liquid.launcher.core.designsystem.WallpaperBlur
-import dev.liquid.launcher.core.settings.BoolSetting
 import dev.liquid.launcher.core.settings.ChoiceSetting
 import dev.liquid.launcher.core.settings.IntSetting
 import dev.liquid.launcher.core.settings.LauncherSettings
@@ -89,9 +86,9 @@ import kotlin.math.roundToInt
  *   Settings › Wallpaper › Slices picker (one fixed, my list in order, my list shuffled, any at random). Where it goes
  *   (Home, Lock, Both, or as the wallpaper settings say) and the transition's length are settings too.
  * - Long press: the picture opens in the wallpaper studio's Place step (move, zoom), then applies.
- * - At the bottom: the colour filter as dots only, then round glass buttons (shuffle, the library, the gear). The gear
- *   opens every number of the picker (the Design lab's sliders plus position, curve and wobble) and what a tap does,
- *   saved as the real settings, which Settings › Wallpaper › Slices picker shows with a live preview.
+ * - Under the slices, one bar (0.20.0, D237, SlicesBar.kt): Recent, Filter (kind and colour), Shuffle, Library, Adjust.
+ *   Adjust opens every number of the picker and what a tap does, saved as the real settings, which Settings › Wallpaper ›
+ *   Slices picker shows with a live preview.
  * - Nothing is blurred behind by default (the live 36 dp blur cost frames, D230); a blur strength above 0 blurs a copy
  *   of the picture in the middle once, off the main thread.
  *
@@ -113,45 +110,10 @@ private sealed class SlicePick {
     }
 }
 
-/** The colour dots: a hue range each (degrees), and grey for the pictures with little colour. */
-private enum class HueChip(val label: String, val from: Float, val to: Float, val swatch: Color) {
-    ALL("All colours", 0f, 360f, Color.Transparent),
-    RED("Red", 345f, 15f, Color(0xFFE5484D)),
-    ORANGE("Orange", 15f, 45f, Color(0xFFF76B15)),
-    YELLOW("Yellow", 45f, 70f, Color(0xFFFFC53D)),
-    GREEN("Green", 70f, 165f, Color(0xFF46A758)),
-    CYAN("Cyan", 165f, 200f, Color(0xFF00A2C7)),
-    BLUE("Blue", 200f, 255f, Color(0xFF3E63DD)),
-    PURPLE("Purple", 255f, 300f, Color(0xFF8E4EC6)),
-    PINK("Pink", 300f, 345f, Color(0xFFD6409F)),
-    GREY("Grey", 0f, 0f, Color(0xFF8B8D98)),
-    ;
-
-    fun holds(argb: Int?): Boolean {
-        if (this == ALL) return true
-        argb ?: return false
-        val hsv = FloatArray(3)
-        android.graphics.Color.colorToHSV(argb, hsv)
-        val grey = hsv[1] < 0.18f || hsv[2] < 0.12f
-        if (this == GREY) return grey
-        if (grey) return false
-        val h = hsv[0]
-        return if (from > to) h >= from || h < to else h >= from && h < to
-    }
-
-    val paint: Brush
-        get() = if (this == ALL) {
-            Brush.sweepGradient(listOf(RED.swatch, YELLOW.swatch, GREEN.swatch, CYAN.swatch, BLUE.swatch, PURPLE.swatch, PINK.swatch, RED.swatch))
-        } else {
-            Brush.linearGradient(listOf(swatch, swatch))
-        }
-}
-
 /** What a tap does, from the settings (read together so a change elsewhere never recomposes the picker). */
 private data class SlicesTap(
     val blurDp: Int,
     val dim: Int,
-    val dots: Boolean,
     val applyTo: String,
     val mode: String,
     val transition: String,
@@ -162,20 +124,20 @@ private data class SlicesTap(
 private fun SettingsStore.slicesTap(): SlicesTap {
     val s = LauncherSettings
     return SlicesTap(
-        get(s.SlicesBlur), get(s.SlicesDim), get(s.SlicesDots), get(s.SlicesApplyTo), get(s.SlicesTransitionMode),
+        get(s.SlicesBlur), get(s.SlicesDim), get(s.SlicesApplyTo), get(s.SlicesTransitionMode),
         get(s.SlicesTransition), get(s.SlicesTransitionList), get(s.SlicesSpeed),
     )
 }
 
-/** The sliders of the gear panel, in the order shown (the same settings as Settings › Wallpaper › Slices picker). */
+/** The sliders of the Adjust panel, in the order shown (the same settings as Settings › Wallpaper › Slices picker). */
 private val SizeSettings: List<IntSetting>
     get() = with(LauncherSettings) { listOf(SlicesHeight, SlicesCollapsed, SlicesOpen, SlicesSkew, SlicesSpacing, SlicesX, SlicesY, SlicesCurve) }
 
-/** Every setting the gear panel's Reset puts back. */
+/** Every setting the Adjust panel's Reset puts back. */
 private val AllSlicesSettings
     get() = with(LauncherSettings) {
         SizeSettings + listOf(
-            SlicesWobble, SlicesBlur, SlicesDim, SlicesDots, SlicesApplyTo, SlicesTransitionMode, SlicesTransition,
+            SlicesWobble, SlicesBlur, SlicesDim, SlicesApplyTo, SlicesTransitionMode, SlicesTransition,
             SlicesTransitionList, SlicesSpeed,
         )
     }
@@ -218,15 +180,16 @@ internal fun SlicesPicker(glass: GlassConfig, lightBackground: Boolean, backdrop
             .take(24)
     }
     LaunchedEffect(Unit) { Wallpapers.layoutFolders(data).forEach { data.wallpapers.readFolder(it) } }
-    val all = remember(library, folderPicks) {
-        WallpaperLibraryOps.all(library).map { SlicePick.Library(it) } + folderPicks.map { (f, image) -> SlicePick.Folder(f, image.uri) }
+    var filter by remember { mutableStateOf(SliceFilter()) }
+    val all = remember(library) { WallpaperLibraryOps.all(library) }
+    val recent = remember(library) { Wallpapers.recent(data, library) }
+    val picks = remember(all, recent, folderPicks, filter) {
+        filter.library(all, recent).map { SlicePick.Library(it) } +
+            (if (filter.folders) folderPicks.map { (f, image) -> SlicePick.Folder(f, image.uri) } else emptyList())
     }
-    var chip by remember { mutableStateOf(HueChip.ALL) }
-    val chips = remember(all) { HueChip.entries.filter { c -> c == HueChip.ALL || all.any { it is SlicePick.Library && c.holds(it.item.colour) } } }
-    val picks = remember(all, chip) { all.filter { chip == HueChip.ALL || (it is SlicePick.Library && chip.holds(it.item.colour)) } }
     val n = picks.size
 
-    // The gear panel moves a slider without writing the setting on every frame: the value it is at, written on release.
+    // The Adjust panel moves a slider without writing the setting on every frame: the value it is at, written on release.
     var draft by remember { mutableStateOf<Pair<IntSetting, Int>?>(null) }
     val saved by settings.derive { sliceSizes() }
     val tap by settings.derive { slicesTap() }
@@ -272,10 +235,14 @@ internal fun SlicesPicker(glass: GlassConfig, lightBackground: Boolean, backdrop
     }
     val entrance = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        DebugLog.event("Wallpaper", "Slices picker: ${all.size} pictures (${folderPicks.size} from folders)")
+        DebugLog.event("Wallpaper", "Slices picker: ${all.size + folderPicks.size} pictures (${folderPicks.size} from folders)")
         entrance.animateTo(1f, Motion.Tokens.default())
     }
-    var gear by remember { mutableStateOf(false) }
+    var panel by remember { mutableStateOf<SlicesPanel?>(null) }
+    fun show(next: SliceFilter) {
+        filter = next
+        DebugLog.event("Wallpaper", "Slices picker: shows ${next.label ?: "everything"}")
+    }
     val pressWobble = settings.get(LauncherSettings.PressWobble) > 0
     val wobbles = pressWobble && sizes.wobble > 0f
 
@@ -307,7 +274,7 @@ internal fun SlicesPicker(glass: GlassConfig, lightBackground: Boolean, backdrop
         DebugLog.event("Wallpaper", "Slices picker: tap, to $target, transition ${style ?: "the wallpaper's own"} (${now.mode}), length ×$length")
         // The controller's scope: the picker's own ends with it, before the delay is over.
         controller.scope.launch {
-            delay(MotionScale.ms(CLOSE_MS).toLong())
+            delay(MotionScale.ms(CLOSE_MS).toLong().coerceAtLeast(220L)) // the pill is back by then (its spring does not follow the speed setting)
             when (target) {
                 "lock" -> controller.applyLockWallpaper(wallpaperPick)
                 else -> controller.applyWallpaper(wallpaperPick, style = style, lengthScale = length, lock = target == "both")
@@ -337,7 +304,7 @@ internal fun SlicesPicker(glass: GlassConfig, lightBackground: Boolean, backdrop
                 Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = dim / 100f))
-                    .clickable(remember { MutableInteractionSource() }, null) { if (gear) gear = false else controller.wallpaperSlices = false },
+                    .clickable(remember { MutableInteractionSource() }, null) { if (panel != null) panel = null else controller.wallpaperSlices = false },
             )
             SliceStrip(
                 n, { i -> picks.getOrNull(i)?.let { thumbs[it.key] } }, camera, sizes, accent, wobbles,
@@ -350,62 +317,100 @@ internal fun SlicesPicker(glass: GlassConfig, lightBackground: Boolean, backdrop
             // Top: where you are.
             val centred = if (n == 0) null else picks[camera.centred(n)]
             Box(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 14.dp)) {
-                Label(
-                    when {
-                        n == 0 -> "No pictures yet. Add some in the library."
-                        centred is SlicePick.Folder -> "${camera.centred(n) + 1} / $n · ${centred.folder.name}"
-                        centred is SlicePick.Library && centred.item.id == library.current -> "${camera.centred(n) + 1} / $n · on now"
-                        centred is SlicePick.Library && centred.item.favourite -> "${camera.centred(n) + 1} / $n · favourite"
-                        else -> "${camera.centred(n) + 1} / $n"
-                    },
-                    color, 13,
-                )
+                val where = when {
+                    n == 0 && filter.active -> "No pictures here"
+                    n == 0 -> "No pictures yet. Add some in the library."
+                    centred is SlicePick.Folder -> "${camera.centred(n) + 1} / $n · ${centred.folder.name}"
+                    centred is SlicePick.Library && centred.item.id == library.current -> "${camera.centred(n) + 1} / $n · on now"
+                    centred is SlicePick.Library && centred.item.favourite -> "${camera.centred(n) + 1} / $n · favourite"
+                    else -> "${camera.centred(n) + 1} / $n"
+                }
+                SlicesText(listOfNotNull(where, filter.label).joinToString(" · "), 13)
             }
-            // Bottom: the colour dots, then shuffle, the library and the gear.
-            Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (tap.dots && chips.size > 2) {
-                        WithoutBackdrop {
-                            for (c in chips) {
-                                GlassButton(
-                                    null, color,
-                                    Modifier.semantics {
-                                        selected = c == chip
-                                        stateDescription = if (c == chip) "Showing" else ""
-                                    },
-                                    emphasis = if (c == chip) ControlEmphasis.Selected else ControlEmphasis.Normal,
-                                    contentDescription = "Colour: ${c.label}",
-                                    dot = c.paint,
-                                ) { chip = c }
-                            }
-                        }
-                    }
-                }
-                GlassButton(null, color, icon = LauncherIcons.Shuffle, contentDescription = "Shuffle") {
-                    if (n > 0) camera.target = camera.x + (2..minOf(n - 1, 40).coerceAtLeast(2)).random()
-                }
-                GlassButton(null, color, icon = LauncherIcons.Image, contentDescription = "Library and more") {
+            // Nothing passes the filter: say so where the slices would be, with the way out.
+            if (n == 0 && filter.active && panel == null) {
+                Box(Modifier.align(Alignment.Center)) { SlicesChip("Show all pictures", false, accent) { show(SliceFilter()) } }
+            }
+            SlicesControls(
+                sizes, panel, accent, filter, { panel = null },
+                onRecent = {
+                    panel = null
+                    show(if (filter.show == SliceShow.RECENT) SliceFilter() else SliceFilter(SliceShow.RECENT))
+                },
+                onPanel = { panel = if (panel == it) null else it },
+                onShuffle = {
+                    panel = null
+                    if (n > 1) camera.target = camera.x + (2..minOf(n - 1, 40).coerceAtLeast(2)).random()
+                },
+                onLibrary = {
                     controller.wallpaperSlices = false
                     controller.wallpaperStudio = true
+                },
+            ) { shown ->
+                when (shown) {
+                    SlicesPanel.FILTER -> {
+                        val counts = remember(all, recent, folderPicks) {
+                            SliceShow.entries.associateWith { kind ->
+                                val f = SliceFilter(kind)
+                                f.library(all, recent).size + if (f.folders) folderPicks.size else 0
+                            }
+                        }
+                        val colours = remember(all) {
+                            val present = all.mapNotNull { it.colour }.map { WallpaperLibraryOps.familyOf(it) }.toSet()
+                            ColourFamily.entries.filter { it in present }
+                        }
+                        SlicesFilterPanel(filter, counts, colours, accent) { show(it) }
+                    }
+                    SlicesPanel.ADJUST -> AdjustPanel(controller, accent, draft) { draft = it }
                 }
-                GlassButton(
-                    null, color, icon = LauncherIcons.Settings,
-                    emphasis = if (gear) ControlEmphasis.Selected else ControlEmphasis.Normal,
-                    contentDescription = if (gear) "Close the Slices settings" else "Slices settings: sizes, place, blur and what a tap does",
-                ) { gear = !gear }
-            }
-            Presence(if (gear) Unit else null, onClose = { gear = false }) {
-                GearPanel(controller, accent, draft, { draft = it }) { gear = false }
             }
         }
+    }
+}
+
+/**
+ * The bar and the panel over it. The bar sits close under the slices, wherever the settings put them; with a panel open it
+ * goes down to the bottom, so the panel covers as little of the slices as it can.
+ */
+@Composable
+internal fun SlicesControls(
+    sizes: SliceSizes,
+    panel: SlicesPanel?,
+    accent: Color,
+    filter: SliceFilter,
+    onClosePanel: () -> Unit,
+    onRecent: () -> Unit,
+    onPanel: (SlicesPanel) -> Unit,
+    onShuffle: () -> Unit,
+    onLibrary: () -> Unit,
+    content: @Composable ColumnScope.(SlicesPanel) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding()) {
+        val lowest = maxHeight - SlicesBarHeight - 14.dp
+        val underSlices = maxHeight * (sizes.centreY + sizes.heightShare / 2f)
+        // In the middle of the space left, but never more than 40 dp from the slices.
+        val free = (lowest + 14.dp - underSlices).coerceAtLeast(0.dp)
+        val rest = (underSlices + minOf(free / 2, 40.dp)).coerceAtMost(lowest)
+        val top by animateDpAsState(if (panel != null) lowest else rest, spring(0.86f, 420f), label = "slicesBar")
+        Presence(panel, onClose = onClosePanel) { shown ->
+            Box(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(start = 12.dp, end = 12.dp, bottom = SlicesBarHeight + 24.dp)
+                        .widthIn(max = 420.dp)
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                        .slicesSurface(RoundedCornerShape(28.dp), panel = true)
+                        .clickable(remember { MutableInteractionSource() }, null) { }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) { content(shown) }
+            }
+        }
+        SlicesBar(
+            filter, panel, accent, onRecent, { onPanel(SlicesPanel.FILTER) }, onShuffle, onLibrary, { onPanel(SlicesPanel.ADJUST) },
+            Modifier.align(Alignment.TopCenter).offset { IntOffset(0, top.roundToPx()) }.padding(horizontal = 12.dp),
+        )
     }
 }
 
@@ -449,78 +454,57 @@ private fun BlurredBehind(thumb: ImageBitmap?, blurDp: Int) {
     }
 }
 
-/**
- * The gear: every number of the picker and what a tap does, saved as the real settings. A dark tint behind white text
- * (black at 72 %: over 4.5:1 on any picture), so it reads over bright wallpapers.
- */
+/** Adjust: every number of the picker and what a tap does, saved as the real settings. */
 @Composable
-private fun GearPanel(
+private fun ColumnScope.AdjustPanel(
     controller: HomeController,
     accent: Color,
     draft: Pair<IntSetting, Int>?,
     setDraft: (Pair<IntSetting, Int>?) -> Unit,
-    close: () -> Unit,
 ) {
     val settings = controller.data.settings
     // Read so the panel follows a reset, or a change made in Settings, at once.
     settings.values.collectAsState().value
     val color = Color.White
     var tab by remember { mutableStateOf(0) }
-    val shape = RoundedCornerShape(28.dp)
-    Box(Modifier.fillMaxSize()) {
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(start = 10.dp, end = 10.dp, bottom = 84.dp)
-                .fillMaxWidth()
-                .heightIn(max = 380.dp)
-                .clip(shape)
-                .background(Color.Black.copy(alpha = 0.72f), shape)
-                .clickable(remember { MutableInteractionSource() }, null) { }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((i, name) in listOf("Slices", "Look", "Tap").withIndex()) {
-                    GlassButton(name, color, emphasis = if (i == tab) ControlEmphasis.Selected else ControlEmphasis.Normal) { tab = i }
-                }
-                Spacer(Modifier.weight(1f))
-                GlassButton("Reset", color, emphasis = ControlEmphasis.Secondary, contentDescription = "Put every Slices setting back") {
-                    AllSlicesSettings.forEach { settings.reset(it) }
-                    settings.reset(LauncherSettings.SlicesListAt)
-                    DebugLog.event("Wallpaper", "Slices picker: settings reset from the gear")
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for ((i, name) in listOf("Slices", "Look", "Tap").withIndex()) {
+            GlassButton(name, color, emphasis = if (i == tab) ControlEmphasis.Selected else ControlEmphasis.Normal) { tab = i }
+        }
+        Spacer(Modifier.weight(1f))
+        GlassButton("Reset", color, emphasis = ControlEmphasis.Secondary, contentDescription = "Put every Slices setting back") {
+            AllSlicesSettings.forEach { settings.reset(it) }
+            settings.reset(LauncherSettings.SlicesListAt)
+            DebugLog.event("Wallpaper", "Slices picker: settings reset from Adjust")
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+        fun current(s: IntSetting): Int = draft?.takeIf { it.first == s }?.second ?: settings.get(s)
+        when (tab) {
+            0 -> for (s in SizeSettings) IntRow(s, current(s), accent, color, setDraft) { settings.set(s, it) }
+            1 -> {
+                for (s in listOf(LauncherSettings.SlicesWobble, LauncherSettings.SlicesBlur, LauncherSettings.SlicesDim)) {
+                    IntRow(s, current(s), accent, color, setDraft) { settings.set(s, it) }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                fun current(s: IntSetting): Int = draft?.takeIf { it.first == s }?.second ?: settings.get(s)
-                when (tab) {
-                    0 -> for (s in SizeSettings) IntRow(s, current(s), accent, color, setDraft) { settings.set(s, it) }
-                    1 -> {
-                        for (s in listOf(LauncherSettings.SlicesWobble, LauncherSettings.SlicesBlur, LauncherSettings.SlicesDim)) {
-                            IntRow(s, current(s), accent, color, setDraft) { settings.set(s, it) }
-                        }
-                        BoolRow(LauncherSettings.SlicesDots, settings.get(LauncherSettings.SlicesDots), accent, color) { settings.set(LauncherSettings.SlicesDots, it) }
-                    }
-                    else -> {
-                        ChoiceRow(LauncherSettings.SlicesApplyTo, settings.get(LauncherSettings.SlicesApplyTo), accent, color, short = APPLY_SHORT) { settings.set(LauncherSettings.SlicesApplyTo, it) }
-                        val mode = settings.get(LauncherSettings.SlicesTransitionMode)
-                        ChoiceRow(LauncherSettings.SlicesTransitionMode, mode, accent, color, short = MODE_SHORT) { settings.set(LauncherSettings.SlicesTransitionMode, it) }
-                        if (mode == "fixed") {
-                            ChoiceRow(LauncherSettings.SlicesTransition, settings.get(LauncherSettings.SlicesTransition), accent, color, short = { if (it == "same") "The wallpaper's" else WallpaperTransitions.label(it) }) {
-                                settings.set(LauncherSettings.SlicesTransition, it)
-                            }
-                        }
-                        if (mode == "list" || mode == "shuffle") {
-                            val list = settings.get(LauncherSettings.SlicesTransitionList)
-                            Label("My transitions (${list.size}): tap to add or take out", color, 13, FontWeight.SemiBold)
-                            Spacer(Modifier.height(6.dp))
-                            TransitionChips(list, accent, color) { settings.set(LauncherSettings.SlicesTransitionList, it) }
-                            Spacer(Modifier.height(10.dp))
-                        }
-                        IntRow(LauncherSettings.SlicesSpeed, current(LauncherSettings.SlicesSpeed), accent, color, setDraft) { settings.set(LauncherSettings.SlicesSpeed, it) }
+            else -> {
+                ChoiceRow(LauncherSettings.SlicesApplyTo, settings.get(LauncherSettings.SlicesApplyTo), accent, color, short = APPLY_SHORT) { settings.set(LauncherSettings.SlicesApplyTo, it) }
+                val mode = settings.get(LauncherSettings.SlicesTransitionMode)
+                ChoiceRow(LauncherSettings.SlicesTransitionMode, mode, accent, color, short = MODE_SHORT) { settings.set(LauncherSettings.SlicesTransitionMode, it) }
+                if (mode == "fixed") {
+                    ChoiceRow(LauncherSettings.SlicesTransition, settings.get(LauncherSettings.SlicesTransition), accent, color, short = { if (it == "same") "The wallpaper's" else WallpaperTransitions.label(it) }) {
+                        settings.set(LauncherSettings.SlicesTransition, it)
                     }
                 }
+                if (mode == "list" || mode == "shuffle") {
+                    val list = settings.get(LauncherSettings.SlicesTransitionList)
+                    SlicesText("My transitions (${list.size}): tap to add or take out", 13, FontWeight.SemiBold)
+                    Spacer(Modifier.height(6.dp))
+                    TransitionChips(list, accent, color) { settings.set(LauncherSettings.SlicesTransitionList, it) }
+                    Spacer(Modifier.height(10.dp))
+                }
+                IntRow(LauncherSettings.SlicesSpeed, current(LauncherSettings.SlicesSpeed), accent, color, setDraft) { settings.set(LauncherSettings.SlicesSpeed, it) }
             }
         }
     }
@@ -531,9 +515,9 @@ private fun IntRow(s: IntSetting, value: Int, accent: Color, color: Color, setDr
     var dragged by remember(s) { mutableStateOf<Int?>(null) }
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label(s.title, color, 13, FontWeight.SemiBold)
+            SlicesText(s.title, 13, FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
-            Label("$value ${s.unit}".trim(), color.copy(alpha = 0.85f), 13)
+            SlicesText("$value ${s.unit}".trim(), 13, color = color.copy(alpha = 0.85f))
         }
         val steps = ((s.max - s.min) / s.step - 1).coerceIn(0, 200)
         Slider(
@@ -557,27 +541,12 @@ private fun IntRow(s: IntSetting, value: Int, accent: Color, color: Color, setDr
 }
 
 @Composable
-private fun BoolRow(s: BoolSetting, value: Boolean, accent: Color, color: Color, save: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Switch) { save(!value) }.semantics { selected = value },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Label(s.title, color, 13, FontWeight.SemiBold)
-        Spacer(Modifier.weight(1f))
-        androidx.compose.material3.Switch(
-            checked = value, onCheckedChange = null,
-            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = accent),
-        )
-    }
-}
-
-@Composable
 private fun ChoiceRow(s: ChoiceSetting, value: String, accent: Color, color: Color, short: (String) -> String, save: (String) -> Unit) {
-    Label(s.title, color, 13, FontWeight.SemiBold)
+    SlicesText(s.title, 13, FontWeight.SemiBold)
     Spacer(Modifier.height(6.dp))
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((key, label) in s.options) {
-            ChoiceChip(short(key), key == value, accent, color, description = label) { save(key) }
+            SlicesChip(short(key), key == value, accent, label) { save(key) }
         }
     }
     Spacer(Modifier.height(10.dp))
@@ -594,48 +563,15 @@ private fun TransitionChips(list: List<String>, accent: Color, color: Color, sav
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (style in row) {
                         val at = list.indexOf(style)
-                        ChoiceChip(
+                        SlicesChip(
                             if (at >= 0) "${at + 1}. ${WallpaperTransitions.label(style)}" else WallpaperTransitions.label(style),
-                            at >= 0, accent, color,
+                            at >= 0, accent,
                         ) { save(if (at >= 0) list - style else list + style) }
                     }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun ChoiceChip(label: String, on: Boolean, accent: Color, color: Color, description: String? = null, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(if (on) accent.copy(alpha = 0.45f) else color.copy(alpha = 0.12f))
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .semantics {
-                selected = on
-                if (description != null) contentDescription = description
-            }
-            .padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Label(label, color, 14, if (on) FontWeight.SemiBold else FontWeight.Normal)
-    }
-}
-
-@Composable
-private fun Label(text: String, color: Color, size: Int, weight: FontWeight = FontWeight.Normal) {
-    androidx.compose.material3.Text(
-        text,
-        style = TextStyle(
-            fontFamily = HomeTheme.font, color = color, fontSize = size.sp, fontWeight = weight,
-            // A soft shadow keeps white text legible over a bright picture.
-            shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 6f),
-        ),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
 }
 
 private val APPLY_SHORT: (String) -> String = { when (it) { "auto" -> "As set"; "home" -> "Home"; "lock" -> "Lock"; else -> "Both" } }
