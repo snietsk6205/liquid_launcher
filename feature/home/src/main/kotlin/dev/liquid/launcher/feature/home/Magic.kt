@@ -192,6 +192,13 @@ internal class TiltDepth {
     }
 }
 
+/**
+ * The tilt sideways and towards you, in radians, from where "up" points in the phone's own axes. Not Android's roll and
+ * pitch: those jump about when the phone is held upright, which is how it is mostly held.
+ */
+internal fun tiltAngles(upX: Float, upY: Float, upZ: Float): Pair<Float, Float> =
+    -kotlin.math.asin(upX.coerceIn(-1f, 1f)) to -kotlin.math.atan2(upY, upZ)
+
 /** Listens to the phone's rotation while the home screen is in front and nothing covers it. */
 @Composable
 internal fun TiltSensor(controller: HomeController, on: Boolean) {
@@ -203,11 +210,10 @@ internal fun TiltSensor(controller: HomeController, on: Boolean) {
         val sensor = manager?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
         val listener = if (run && sensor != null) object : SensorEventListener {
             private val matrix = FloatArray(9)
-            private val angles = FloatArray(3)
             override fun onSensorChanged(event: SensorEvent) {
                 SensorManager.getRotationMatrixFromVector(matrix, event.values)
-                SensorManager.getOrientation(matrix, angles)
-                controller.tilt.feed(angles[2], angles[1], event.timestamp)
+                val (across, along) = tiltAngles(matrix[6], matrix[7], matrix[8])
+                controller.tilt.feed(across, along, event.timestamp)
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit

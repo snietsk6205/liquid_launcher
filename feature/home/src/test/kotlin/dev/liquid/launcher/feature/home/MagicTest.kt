@@ -84,6 +84,20 @@ class MagicTest {
     }
 
     @Test
+    fun aPhoneHeldUprightTiltsSmoothly() {
+        // Held from lying flat to past upright, each turned a little sideways: no jump between two neighbours.
+        var before: Pair<Float, Float>? = null
+        for (degrees in 0..120) {
+            val pitch = Math.toRadians(degrees.toDouble())
+            val side = Math.toRadians(5.0)
+            val now = tiltAngles((-kotlin.math.sin(side)).toFloat(), (kotlin.math.cos(side) * kotlin.math.sin(pitch)).toFloat(), (kotlin.math.cos(side) * kotlin.math.cos(pitch)).toFloat())
+            assertEquals(side.toFloat(), now.first, 0.001f)
+            before?.let { assertEquals(Math.toRadians(1.0).toFloat(), it.second - now.second, 0.001f) }
+            before = now
+        }
+    }
+
+    @Test
     fun aDay() {
         val hours = listOf(3f, 5.8f, 6.6f, 9f, 13f, 18.2f, 19f, 21f)
         val w = 160
