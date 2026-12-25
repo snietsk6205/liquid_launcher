@@ -1925,6 +1925,9 @@ vault_is() {
 if vault_button 21-menu "Pause Vault" && vault_is true 20; then pass "Pause Vault in the home menu pauses the Vault"; else fail "Pause Vault in the home menu pauses the Vault"; texts 21-menu 30; adb shell dumpsys user | grep "UserInfo{" | sed 's/^/        /'; fi
 sleep 3
 if vault_button 21-menu2 "Resume Vault" && vault_is false 40; then pass "the same button says Resume Vault, and resumes it"; else fail "the same button says Resume Vault, and resumes it"; texts 21-menu2 30; fi
+# Right after a resume Liquid Vault does not see its Vault for a moment: the page must not stay on "no Vault yet".
+vault_page 21-back "Running."
+if on_screen 21-back "Running." exact; then pass "after Resume the page shows the Vault running again"; else fail "after Resume the page shows the Vault running again"; texts 21-back 30; fi
 grep -E "Vault: (state|pause|resume|lock):" "$LOG" | tail -8 | sed 's/^/        /'
 adb shell pm remove-user "$VAULT_USER" | tr -d '\r'
 adb uninstall "$VAULT" | tr -d '\r' | tail -1

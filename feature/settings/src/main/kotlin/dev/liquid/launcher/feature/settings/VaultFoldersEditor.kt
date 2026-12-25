@@ -28,6 +28,7 @@ import dev.liquid.launcher.core.data.VaultLink
 import dev.liquid.launcher.core.data.WorkProfile
 import dev.liquid.launcher.core.settings.LauncherSettings
 import dev.liquid.launcher.core.settings.observe
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -111,7 +112,17 @@ private fun VaultControls(data: LauncherData, installed: Boolean, paused: Boolea
     if (!installed) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val door by produceState<VaultDoor.Answer?>(null, tick) { value = VaultDoor.ask(context, VaultDoor.STATE) }
+    val door by produceState<VaultDoor.Answer?>(null, tick) {
+        var answer = VaultDoor.ask(context, VaultDoor.STATE)
+        // For a moment after Resume, Liquid Vault does not see its Vault yet: while there is a work profile, ask again.
+        repeat(8) {
+            if (!answer.ok || answer.vault != false || WorkProfile.profile(context) == null) return@repeat
+            value = null
+            delay(1_000)
+            answer = VaultDoor.ask(context, VaultDoor.STATE)
+        }
+        value = answer
+    }
     var busy by remember { mutableStateOf<String?>(null) }
     var said by remember { mutableStateOf<String?>(null) }
     fun ask(call: String, doing: String) {

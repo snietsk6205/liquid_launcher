@@ -9,7 +9,7 @@ One page, updated with every change. "Shown" is the best proof so far: written, 
 | Request | State | Shown |
 |---|---|---|
 | Slices picker: better buttons, Recent, Filter | in 0.20.0 | emulator |
-| The Vault's button: pause, resume, lock from the home screen (D240) | written, for 0.21.0, not released | unit test |
+| The Vault's button: pause, resume, lock from the home screen (D240) | for 0.21.0, not released | emulator, with the real Liquid Vault |
 | A minimal Study sheet (the complex one was refused) | not started | |
 | Notification badges on icons | not started | |
 | Study / Free / Night profiles | not started; layout rules and quiet blocks cover part of it | |
