@@ -361,7 +361,8 @@ internal class SandScene(private val old: Bitmap, private val next: Bitmap, patt
         .onFailure { DebugLog.error("Wallpaper", "sand: the GPU grains are unavailable ($it); drawn by the processor instead") }.getOrNull()
     private val picture = Paint(Paint.FILTER_BITMAP_FLAG)
     private val hole = Paint()
-    private val dust = Paint().apply { isAntiAlias = false }
+    /** White, times the grains' own colours: a mesh counts the paint's colour in, and a new paint is black. */
+    private val dust = Paint().apply { isAntiAlias = false; color = -1 }
     private val screen = android.graphics.RectF(0f, 0f, w, h)
 
     init {
@@ -387,7 +388,7 @@ internal class SandScene(private val old: Bitmap, private val next: Bitmap, patt
             m.setFloatUniform("scale", sx, sy)
             m.setFloatUniform("progress", t)
             m.setFloatUniform("grain", grains.cell * max(sx, sy) * 1.35f)
-            canvas.drawMesh(m, android.graphics.BlendMode.SRC_OVER, dust)
+            canvas.drawMesh(m, android.graphics.BlendMode.MODULATE, dust)
         } else {
             drawByHand(canvas, t, sx, sy)
         }

@@ -717,7 +717,15 @@ private fun HomeScreenBody(
         androidx.compose.runtime.DisposableEffect(controller) {
             val check: () -> String? = { controller.busyForRestart() }
             RestartGate.busy = check
-            onDispose { if (RestartGate.busy === check) RestartGate.busy = null }
+            val close = {
+                controller.closeAll(immediately = true)
+                if (controller.editMode) controller.exitEdit()
+            }
+            RestartGate.close = close
+            onDispose {
+                if (RestartGate.busy === check) RestartGate.busy = null
+                if (RestartGate.close === close) RestartGate.close = null
+            }
         }
     }
     if (live) {

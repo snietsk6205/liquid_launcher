@@ -3083,4 +3083,8 @@ class HomeCallbacks(
 object RestartGate {
     @Volatile
     var busy: (() -> String?)? = null
+
+    /** 0.21.0: closes whatever is open, editing too, for a restart asked by hand. Main thread. */
+    @Volatile
+    var close: (() -> Unit)? = null
 }

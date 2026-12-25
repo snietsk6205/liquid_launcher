@@ -516,6 +516,11 @@ for screen in "" setup diagnostics log updates page:transitions page:magic; do
   clear_anr
   screen_name=${screen#page:}
   adb exec-out screencap -p > "$OUT/04-settings-${screen_name:-main}.png" 2>/dev/null || true
+  # 0.21.0: again once the previews and pictures of these have had time to come.
+  case "$screen" in ""|page:*)
+    sleep 5
+    adb exec-out screencap -p > "$OUT/04-settings-${screen_name:-main}-later.png" 2>/dev/null || true ;;
+  esac
   case "$screen" in
     "") texts 04-settings-main 12 ;;
     diagnostics) texts 04-settings-diagnostics 40 ;;
@@ -1965,6 +1970,7 @@ for style in inkwell guides wall slatturn arcade cutout relay heart sand; do
   adb shell am start -n "$HOME_ACTIVITY" --es dev.liquid.launcher.OPEN "tryTransition:$style" >/dev/null 2>&1
   sleep 2
   adb exec-out screencap -p > "$OUT/15b-$style.png" 2>/dev/null || true
+  adb exec-out screencap -p > "$OUT/15b-$style-2.png" 2>/dev/null || true
   wait_log "Wallpaper switch (transition $style tried)" 12
   if grep -q "Wallpaper switch (transition $style tried)" "$LOG" && ! grep -q "transition \"$style\" could not be made" "$LOG"; then
     pass "transition $style plays to its end"
@@ -1976,8 +1982,7 @@ done
 adb shell dumpsys battery unplug >/dev/null 2>&1
 sleep 1
 adb shell dumpsys battery set ac 1 >/dev/null 2>&1
-sleep 1.2
-adb exec-out screencap -p > "$OUT/15b-charger.png" 2>/dev/null || true
+for i in 1 2 3; do adb exec-out screencap -p > "$OUT/15b-charger-$i.png" 2>/dev/null || true; done
 if grep -q "Magic: charger in" "$LOG"; then pass "plugging in plays on the home screen"; else note "no charger line: the emulator may not send the plug event"; fi
 adb shell dumpsys battery reset >/dev/null 2>&1
 }

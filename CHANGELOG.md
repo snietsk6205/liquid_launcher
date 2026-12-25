@@ -44,6 +44,7 @@ Versions marked *not published on its own* were built but came to the phone insi
 - The freeze when you come back after the screen was off should be shorter: the wallpaper now stays in the graphics chip's
   memory.
 - Folders and colours in the Slices picker's Filter could be empty.
+- "Restart now" did nothing when the home screen was being edited; it now closes the editing first.
 - A folder the launcher may not read was tried and written to the debug log again and again.
 - The study circle in the pill was always empty; it now fills as the day's study time passes.
 - A running focus timer redrew the pill's glass every second.
