@@ -16,10 +16,8 @@ import android.provider.DocumentsContract
  * every read is refused ([refused]). While the Vault is paused (its work profile is off, [WorkProfile.paused]) or
  * locked, the bridge has no answer: the launcher shows the copies it saved of the pictures used (D206).
  *
- * Phase 5 (not built): a signature-permission API in Liquid Vault to list its folders and read them without the picker
- * (what the launcher needs from it is in docs/archive/OPUS_LOG.md, 0.17.0). It plugs in here: a `folders(context)` listing the
- * folders the launcher may show, and reads by path instead of through a picker's URI; [LinkedFolder.vault] stays the
- * mark, so linked folders and layouts using them carry over.
+ * Pausing, resuming and locking go through Liquid Vault's own door ([VaultDoor], 0.21.0). It gives no files: reading the
+ * Vault's folders without the picker (docs/archive/OPUS_LOG.md, 0.17.0) is not in it.
  */
 object VaultLink {
     const val PACKAGE = "dev.liquid.vault"

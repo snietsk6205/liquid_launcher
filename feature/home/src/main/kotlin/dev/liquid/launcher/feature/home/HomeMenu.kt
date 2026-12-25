@@ -89,6 +89,8 @@ internal fun menuLabel(action: LauncherAction, apps: Map<AppRef, AppEntry>, layo
     LauncherAction.Notifications -> "Notifications"
     LauncherAction.QuickSettings -> "Quick settings"
     LauncherAction.LockScreen -> "Lock"
+    LauncherAction.VaultPower -> if (VaultControl.paused) "Resume Vault" else "Pause Vault"
+    LauncherAction.VaultLock -> "Lock Vault"
     LauncherAction.Recents -> "Recents"
     LauncherAction.OpenCalendar -> "Calendar"
     LauncherAction.SystemLauncher -> "System home"

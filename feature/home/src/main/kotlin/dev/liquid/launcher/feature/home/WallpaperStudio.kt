@@ -747,7 +747,7 @@ internal fun WallpaperStudio(
         }
         // Paused, the Vault has no place in the folder picker at all.
         if (vault && VaultLink.paused(context)) {
-            controller.notice(dev.liquid.launcher.core.common.NoticeKind.Wallpaper, "Liquid Vault is paused", "Its folders can be linked once it is back")
+            controller.vaultPausedNotice("Its folders can be linked once it is back")
             return
         }
         DebugLog.event("Wallpaper", if (vault) "+ Vault folder: the folder picker opens on Liquid Vault's place" else "+ Folder: the folder picker opens")

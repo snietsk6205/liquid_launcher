@@ -405,8 +405,8 @@ object SettingsMap {
             "letter areas circle zone add position place size left right edge swipe letters", "index", SettingsTab.LAYOUT,
         ),
         Editor(
-            "Liquid Vault's folders", "Wallpapers from Liquid Vault: whether it is there and paused, your Vault folders, and the access rule it needs",
-            "vault liquid folders work profile paused access rule pictures wallpaper", "wallpaperFolders", SettingsTab.MORE,
+            "Liquid Vault", "Pause, resume and lock the Vault, its button for the home menu, your Vault folders, and the access rule they need",
+            "vault liquid folders work profile pause paused resume lock button access rule pictures wallpaper", "wallpaperFolders", SettingsTab.MORE,
         ),
         Editor(
             "Calendars and colours", "Which of the phone's calendars the calendar shows, and the colour of each",

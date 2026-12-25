@@ -58,6 +58,8 @@ fun actionIcon(action: LauncherAction): Int = when (action) {
     LauncherAction.Notifications -> LauncherIcons.Notifications
     LauncherAction.QuickSettings -> LauncherIcons.Tune
     LauncherAction.LockScreen -> LauncherIcons.Lock
+    LauncherAction.VaultPower -> if (VaultControl.paused) LauncherIcons.Play else LauncherIcons.Pause
+    LauncherAction.VaultLock -> LauncherIcons.Work
     LauncherAction.Recents -> LauncherIcons.Recents
     LauncherAction.SystemLauncher -> LauncherIcons.Home
     LauncherAction.OpenCalendar -> LauncherIcons.Calendar

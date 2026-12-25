@@ -9,6 +9,7 @@ One page, updated with every change. "Shown" is the best proof so far: written, 
 | Request | State | Shown |
 |---|---|---|
 | Slices picker: better buttons, Recent, Filter | in 0.20.0 | emulator |
+| The Vault's button: pause, resume, lock from the home screen (D240) | written, for 0.21.0, not released | unit test |
 | A minimal Study sheet (the complex one was refused) | not started | |
 | Notification badges on icons | not started | |
 | Study / Free / Night profiles | not started; layout rules and quiet blocks cover part of it | |
@@ -35,6 +36,8 @@ Dropped on 2026-12-24: a cheaper glass, the clock behind the picture's subject, 
 ## Waits for the phone
 
 Built, but nobody has seen it work yet:
+- 0.21.0 (not released): Pause Vault and Resume Vault, with Liquid Vault 0.7.0 on the phone. If the page says Android has
+  not let the launcher in, note which of the two apps was installed last.
 - 0.20.0: the picker's bar, Recent and Filter.
 - 0.19.0: hold a slice to place it; the picker's transitions list; the drawer's new speed (60 % and 350 ms); icon
   thickness and shapes; a timed restart at night.

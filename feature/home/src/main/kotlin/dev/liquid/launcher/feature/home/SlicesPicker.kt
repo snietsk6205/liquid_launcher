@@ -251,7 +251,7 @@ internal fun SlicesPicker(glass: GlassConfig, lightBackground: Boolean, backdrop
         is SlicePick.Library -> WallpaperPick.Library(pick.item)
         is SlicePick.Folder -> {
             if (pick.folder.vault && dev.liquid.launcher.core.data.VaultLink.paused(controller.context)) {
-                controller.notice(dev.liquid.launcher.core.common.NoticeKind.Wallpaper, "Liquid Vault is paused", "This picture comes back when the Vault does")
+                controller.vaultPausedNotice("This picture comes back when the Vault does")
                 null
             } else {
                 WallpaperPick.External(android.net.Uri.parse(pick.uri), pick.folder.name)

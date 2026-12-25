@@ -11,7 +11,7 @@
 #             widget and the updates screen, 15 and 16 (shaders), 20 the restart timer's restart (0.19.0)
 #   drawer    8b What's new, the drawer, 9c thirty tags, 9d picking (uses 9c's tags), search, the home menu, the
 #             wallpaper screen, edit mode, the Today panel on a fresh install; 11b the wallpaper library (0.16.0);
-#             19 the frame bench with Med's theme (0.19.0)
+#             19 the frame bench with Med's theme (0.19.0); 21 Liquid Vault's door, with the real Liquid Vault (0.21.0)
 #   study     14b to 14g (each uses the test calendar 14b makes), 14h the board camera, 18 the calendar from the
 #             clock's date (0.16.0; shows 14b's events), 17 speed check (its study hub step needs the study companion
 #             14b switches on)
@@ -19,9 +19,9 @@ set -u
 
 PART=${1:-all}
 case "$PART" in
-  all)      BLOCKS="redirect settings drawer library bench study calendar index widget shaders restart speed" ;;
+  all)      BLOCKS="redirect settings drawer library bench study calendar index widget shaders restart speed vault" ;;
   redirect) BLOCKS="redirect settings index widget shaders restart" ;;
-  drawer)   BLOCKS="drawer library bench" ;;
+  drawer)   BLOCKS="drawer library bench vault" ;;
   study)    BLOCKS="study calendar speed" ;;
   restart15) BLOCKS="restart" ;;
   *) echo "smoke.sh: unknown part '$PART' (all, redirect, drawer, study or restart15)"; exit 2 ;;
@@ -1850,6 +1850,84 @@ grep -E "Keyboard: (pictures' place|wallpaper behind the keys: both)" "$LOG" | t
 # The switch off again, as it was.
 kb_page 11f-off keyboard.wallpaper
 tap_text 11f-off "Your wallpaper behind the keys" exact || true
+adb shell input keyevent KEYCODE_HOME
+sleep 1
+}
+
+# 0.21.0 (D240): Liquid Vault's door, with the released Liquid Vault beside the launcher. Both APKs carry the private key,
+# so this is the real signature permission. Last in its part: it adds a work profile, and takes it away again.
+VAULT=dev.liquid.vault
+VAULT_APK_URL="https://github.com/snietsk6205/liquid_vault/releases/download/v0.7.0/LiquidVault-0.7.0-build36.apk"
+# vault_page <name> <text> : Settings › Wallpaper and layouts › Folders and Vault › More, until <text> shows.
+vault_page() {
+  adb shell am start --activity-clear-task -n "$SETTINGS_ACTIVITY" --es screen "page:wallpaperFolders:more" >/dev/null 2>&1
+  wait_screen "$1" "$2" 15 exact || true
+}
+blk_vault() {
+section "21. Liquid Vault's door"
+clear_anr
+if [ ! -s "$OUT/vault.apk" ] && ! curl -fsSL --retry 3 --max-time 90 -o "$OUT/vault.apk" "$VAULT_APK_URL"; then
+  rm -f "$OUT/vault.apk"
+  fail "Liquid Vault's release could be downloaded"
+  return
+fi
+vault_page 21-none "Liquid Vault is not on this phone."
+if on_screen 21-none "Liquid Vault is not on this phone." exact; then pass "without Liquid Vault its page says so"; else fail "without Liquid Vault its page says so"; texts 21-none 30; fi
+# Installed after the launcher on purpose: that is the order on the phone when only Liquid Vault is new.
+adb install -r "$OUT/vault.apk" | tr -d '\r' | tail -1
+rm -f "$OUT/vault.apk"
+adb shell pm grant "$VAULT" android.permission.MODIFY_QUIET_MODE
+adb shell am start -W -n "$VAULT/.ui.LauncherAlias" >/dev/null 2>&1
+sleep 3
+adb shell dumpsys package "$PKG" | tr -d '\r' | grep "$VAULT.permission.CONTROL" | head -3 | sed 's/^/        /'
+vault_page 21-novault "Liquid Vault has made no Vault yet."
+if on_screen 21-novault "Liquid Vault has made no Vault yet." exact; then
+  pass "Android lets the launcher in at Liquid Vault's door (same private key)"
+else
+  fail "Android lets the launcher in at Liquid Vault's door (same private key)"
+  texts 21-novault 30
+fi
+# The Vault, made as Liquid Vault's own emulator test makes it.
+adb shell pm create-user --profileOf 0 --managed Vault | tr -d '\r'
+VAULT_USER=$(adb shell pm list users | tr -d '\r' | grep -oE '\{[0-9]+:Vault' | grep -oE '[0-9]+' | tail -1)
+if [ -z "$VAULT_USER" ]; then fail "the emulator makes a work profile for the Vault"; return; fi
+adb shell pm install-existing --user "$VAULT_USER" "$VAULT" >/dev/null
+adb shell dpm set-profile-owner --user "$VAULT_USER" "$VAULT/.admin.VaultAdminReceiver" | tr -d '\r'
+adb shell am start-user -w "$VAULT_USER" | tr -d '\r'
+adb shell am start --user "$VAULT_USER" -n "$VAULT/.ui.MainActivity" -a dev.liquid.vault.action.FINISH_SETUP >/dev/null 2>&1
+sleep 5
+vault_page 21-running "Running."
+if on_screen 21-running "Running." exact && on_screen 21-running "Pause" exact && on_screen 21-running "Lock" exact; then pass "the page shows the Vault running, with Pause and Lock"; else fail "the page shows the Vault running, with Pause and Lock"; texts 21-running 30; fi
+adb exec-out screencap -p > "$OUT/21-running.png" 2>/dev/null || true
+# Its button for the home menu, then the home menu itself: hold empty space, tap Pause Vault, then Resume Vault.
+if tap_text 21-running "Add to the home menu" exact; then
+  wait_screen 21-added "Its button is in the home menu. The pill and any gesture can have it too." 6 exact || true
+fi
+# vault_button <name> <label> : opens the home menu and taps <label>.
+vault_button() {
+  settle_home "$1-home"
+  local try
+  for try in 1 2; do
+    adb shell input swipe 540 1250 540 1250 1000
+    wait_screen "$1" "$2" 6 exact || true
+    on_screen "$1" "$2" exact && break
+  done
+  adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null || true
+  tap_text "$1" "$2" exact
+}
+# vault_quiet : true while Android says the Vault is paused. vault_is <true|false> <seconds> : waits until Android itself says the Vault is paused, or not.
+vault_quiet() { adb shell dumpsys user | tr -d '\r' | grep -A3 "UserInfo{$VAULT_USER:" | grep -q "QUIET_MODE" && echo true || echo false; }
+vault_is() {
+  local end=$((SECONDS + $2))
+  while [ $SECONDS -lt $end ]; do [ "$(vault_quiet)" = "$1" ] && return 0; sleep 1; done
+  return 1
+}
+if vault_button 21-menu "Pause Vault" && vault_is true 20; then pass "Pause Vault in the home menu pauses the Vault"; else fail "Pause Vault in the home menu pauses the Vault"; texts 21-menu 30; adb shell dumpsys user | grep "UserInfo{" | sed 's/^/        /'; fi
+sleep 3
+if vault_button 21-menu2 "Resume Vault" && vault_is false 40; then pass "the same button says Resume Vault, and resumes it"; else fail "the same button says Resume Vault, and resumes it"; texts 21-menu2 30; fi
+grep -E "Vault: (state|pause|resume|lock):" "$LOG" | tail -8 | sed 's/^/        /'
+adb shell pm remove-user "$VAULT_USER" | tr -d '\r'
+adb uninstall "$VAULT" | tr -d '\r' | tail -1
 adb shell input keyevent KEYCODE_HOME
 sleep 1
 }

@@ -40,6 +40,10 @@ sealed interface LauncherAction {
     /** Med HQ (0.18.0, D221): Claude's Artifacts screen, through the button of Claude's hidden widget. */
     data object MedHq : LauncherAction
 
+    /** Pauses the Vault, or resumes it when it is paused (0.21.0, D240). */
+    data object VaultPower : LauncherAction
+    data object VaultLock : LauncherAction
+
     /** Opens the study plan link (or the calendar). */
     data object StudyPlan : LauncherAction
 
@@ -90,6 +94,8 @@ sealed interface LauncherAction {
         TellClaude -> "tell_claude"
         AskClaude -> "ask_claude"
         MedHq -> "med_hq"
+        VaultPower -> "vault_power"
+        VaultLock -> "vault_lock"
         StudyPlan -> "study_plan"
         FocusTimer -> "focus"
         StudyNote -> "study_note"
@@ -117,6 +123,8 @@ sealed interface LauncherAction {
             Notifications to "Notifications",
             QuickSettings to "Quick settings",
             LockScreen to "Lock the screen",
+            VaultPower to "Pause or resume the Vault",
+            VaultLock to "Lock the Vault",
             Recents to "Recent apps",
             OpenCalendar to "Open the calendar",
             EditHome to "Edit the home screen",

@@ -22,6 +22,9 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!-- 0.21.0 (D240): pause, resume and lock Liquid Vault. Its own signature permission: only apps with its key get it. -->
+    <uses-permission android:name="dev.liquid.vault.permission.CONTROL" />
+
     <application
         android:name=".LauncherApp"
         android:allowBackup="true"

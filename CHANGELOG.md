@@ -6,6 +6,18 @@ Updates screen shows it before you install, and the launcher shows it once after
 
 Versions marked *not published on its own* were built but came to the phone inside the next release.
 
+## 0.21.0 — not released yet
+
+### Added
+- **The Vault from the home screen**: "Pause or resume the Vault" and "Lock the Vault" are actions now, for the home
+  menu, the pill and every gesture. The button shows what a tap will do: Pause Vault, or Resume Vault while it is
+  paused.
+- **Pause, Resume and Lock in Settings** › Wallpaper and layouts › Folders and Vault › More, with "Add to the home menu".
+  If the Vault cannot be reached, the page says why and what to do. It needs Liquid Vault 0.7.0.
+
+### Changed
+- When a Vault picture or folder cannot be opened because the Vault is paused, the message has a **Resume** button.
+
 ## 0.20.0 — 2026-12-24
 
 ### Added

@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -11,16 +12,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.liquid.launcher.core.common.DebugLog
+import dev.liquid.launcher.core.data.LauncherAction
 import dev.liquid.launcher.core.data.LauncherData
 import dev.liquid.launcher.core.data.LayoutSource
+import dev.liquid.launcher.core.data.VaultDoor
 import dev.liquid.launcher.core.data.VaultLink
 import dev.liquid.launcher.core.data.WorkProfile
+import dev.liquid.launcher.core.settings.LauncherSettings
+import dev.liquid.launcher.core.settings.observe
+import kotlinx.coroutines.launch
 
 /**
  * Settings › Wallpaper and layouts › Folders and Vault › More (0.17.0, D219; Island's page until 0.16.1): what the
@@ -47,6 +55,7 @@ internal fun VaultFoldersEditor() {
         }
     }
     val vaultFolders = library.folders.filter { it.vault }
+    VaultControls(data, installed, paused, tick)
     InfoCard {
         Text("Liquid Vault's folders", style = MaterialTheme.typography.titleMedium)
         BodyText(
@@ -90,5 +99,60 @@ internal fun VaultFoldersEditor() {
             }
         }
         message?.let { BodyText(it, Modifier.padding(top = 6.dp)) }
+    }
+}
+
+/**
+ * The Vault itself (0.21.0, D240): how it is, Pause or Resume and Lock through Liquid Vault's door, and its button for
+ * the home menu. What keeps the door shut (no Vault, an old Liquid Vault, no permission) is said in its place.
+ */
+@Composable
+private fun VaultControls(data: LauncherData, installed: Boolean, paused: Boolean, tick: Int) {
+    if (!installed) return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val door by produceState<VaultDoor.Answer?>(null, tick) { value = VaultDoor.ask(context, VaultDoor.STATE) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var said by remember { mutableStateOf<String?>(null) }
+    fun ask(call: String, doing: String) {
+        scope.launch {
+            busy = doing
+            val answer = VaultDoor.ask(context, call)
+            said = answer.message.replaceFirstChar { it.uppercase() }.ifEmpty { null }
+            busy = null
+        }
+    }
+    InfoCard {
+        Text("The Vault", style = MaterialTheme.typography.titleMedium)
+        val now = door
+        BodyText(
+            busy ?: when {
+                now == null -> "Asking Liquid Vault…"
+                !now.ok -> now.message + "."
+                now.vault == false -> "Liquid Vault has made no Vault yet."
+                paused -> "Paused: its apps are stopped and its files are locked away."
+                else -> "Running."
+            },
+        )
+        if (now?.ok == true && now.vault == true) {
+            Row(Modifier.padding(top = 8.dp)) {
+                Button(enabled = busy == null, onClick = { if (paused) ask(VaultDoor.RESUME, "Resuming…") else ask(VaultDoor.PAUSE, "Pausing…") }) {
+                    Text(if (paused) "Resume" else "Pause")
+                }
+                if (!paused) {
+                    OutlinedButton(enabled = busy == null, onClick = { ask(VaultDoor.LOCK, "Locking…") }, modifier = Modifier.padding(start = 8.dp)) { Text("Lock") }
+                }
+            }
+            val setup by data.settings.observe(LauncherSettings.HomeMenuSetup)
+            val actions by data.settings.observe(LauncherSettings.HomeMenuActions)
+            val button = LauncherAction.VaultPower.encode()
+            if (button in setup || button in actions) {
+                BodyText("Its button is in the home menu. The pill and any gesture can have it too.", Modifier.padding(top = 8.dp))
+            } else {
+                BodyText("One tap from the home screen: put its button in the home menu, or choose \"Pause or resume the Vault\" for the pill or a gesture.", Modifier.padding(top = 8.dp))
+                OutlinedButton(onClick = { data.settings.set(LauncherSettings.HomeMenuSetup, setup + button) }) { Text("Add to the home menu") }
+            }
+        }
+        said?.let { BodyText(it, Modifier.padding(top = 6.dp)) }
     }
 }

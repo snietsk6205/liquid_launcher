@@ -225,7 +225,7 @@ internal fun WallpaperStrip(
                         FolderStripThumb(image.uri, color, controller) {
                             // The Vault paused: its pictures cannot be read now; say so instead of failing.
                             if (folder.vault && dev.liquid.launcher.core.data.VaultLink.paused(controller.context)) {
-                                controller.notice(dev.liquid.launcher.core.common.NoticeKind.Wallpaper, "Liquid Vault is paused", "This picture comes back when the Vault does")
+                                controller.vaultPausedNotice("This picture comes back when the Vault does")
                                 return@FolderStripThumb
                             }
                             controller.wallpaperStrip = false

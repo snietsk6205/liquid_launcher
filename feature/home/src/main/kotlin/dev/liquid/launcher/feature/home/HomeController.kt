@@ -2804,6 +2804,8 @@ class HomeController(
             LauncherAction.Notifications -> global(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
             LauncherAction.QuickSettings -> global(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
             LauncherAction.LockScreen -> global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+            LauncherAction.VaultPower -> VaultControl.toggle(this, scope)
+            LauncherAction.VaultLock -> VaultControl.lock(this, scope)
             LauncherAction.Recents -> global(AccessibilityService.GLOBAL_ACTION_RECENTS)
             LauncherAction.SystemLauncher -> RedirectStatus.openSystemLauncher(
                 context, data.settings.get(LauncherSettings.SystemHomePause) * 1000L,
@@ -2925,6 +2927,9 @@ class HomeController(
             toast("No app can open this")
         }
     }
+
+    /** 0.21.0 (D240): brings a paused Vault back (the "Resume" button of a Wallpaper notice). */
+    fun resumeVault() = VaultControl.resume(this, scope)
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 

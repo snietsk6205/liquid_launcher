@@ -254,6 +254,7 @@ private fun HomeScreenBody(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val controller = remember { HomeController(data, scope, context, callbacks) }
+    LaunchedEffect(controller) { VaultControl.follow(controller.context) }
     val live = mode == HomeMode.Live
     val store = data.settings
 
