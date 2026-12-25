@@ -72,7 +72,6 @@ object SettingDependencies {
             LauncherSettings.GlassGrain, LauncherSettings.GlassSwell, LauncherSettings.GlassDispersionAmount,
         )
         mapOf(
-            LauncherSettings.WallpaperSandPattern.key to (LauncherSettings.WallpaperTransition to setOf("sand", "random")),
             LauncherSettings.PillStudyGlyph.key to (look to setOf("glyph")),
             LauncherSettings.PillStudyFrame.key to (look to setOf("glyph", "app", "picture")),
             LauncherSettings.PillStudyRing.key to (look to setOf("glyph", "app", "picture")),

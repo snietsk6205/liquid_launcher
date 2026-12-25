@@ -187,12 +187,14 @@ internal fun TransitionPlayer(pictures: TilePictures, style: String, playing: Bo
     val old = all[round % all.size]
     val next = all[(round + 1) % all.size]
     val progress = remember(style, playing) { Animatable(if (playing) 0f else poster(style)) }
+    // "Surprise me" picks another each round, and each has its own length.
+    val current by androidx.compose.runtime.rememberUpdatedState(shown)
     LaunchedEffect(style, playing) {
         if (!playing) return@LaunchedEffect
         while (true) {
             progress.snapTo(0f)
             delay(450)
-            progress.animateTo(1f, tween((520 * WallpaperTransitions.lengthFactor(shown)).toInt().coerceAtLeast(420), easing = WallpaperTransitions.easing(shown)))
+            progress.animateTo(1f, tween((520 * WallpaperTransitions.lengthFactor(current)).toInt().coerceAtLeast(420), easing = WallpaperTransitions.easing(current)))
             delay(850)
             round++
             progress.snapTo(0f)

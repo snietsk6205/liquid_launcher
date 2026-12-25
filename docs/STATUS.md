@@ -2,7 +2,7 @@
 
 One page, updated with every change. "Shown" is the best proof so far: written, test (unit or picture), emulator, phone.
 
-**Newest:** 0.20.0, released 2026-12-24. **On the phone:** 0.20.0 (build 179). **Next:** 0.21.0, not released yet.
+**Newest:** 0.21.0, released 2026-12-25. **On the phone:** 0.20.0 (build 179).
 
 ## Wanted next, in this order
 

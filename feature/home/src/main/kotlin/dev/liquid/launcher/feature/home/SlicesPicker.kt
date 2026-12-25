@@ -199,8 +199,9 @@ internal fun SlicesPicker(glass: GlassConfig, lightBackground: Boolean, backdrop
     val dim = draft?.takeIf { it.first == LauncherSettings.SlicesDim }?.second ?: tap.dim
 
     val camera = remember { SliceCamera() }
-    // Start on the current wallpaper.
-    LaunchedEffect(picks) {
+    // Start on the current wallpaper; again only when other pictures are shown, not when the library learns more about these.
+    val shownKeys = remember(picks) { picks.map { it.key } }
+    LaunchedEffect(shownKeys) {
         val at = picks.indexOfFirst { it is SlicePick.Library && it.item.id == library.current }.coerceAtLeast(0)
         camera.x = at.toFloat()
         camera.target = at.toFloat()
