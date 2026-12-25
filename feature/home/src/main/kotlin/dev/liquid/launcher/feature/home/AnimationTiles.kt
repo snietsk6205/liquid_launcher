@@ -98,7 +98,7 @@ fun AnimationTile(kind: String, option: String, speed: Float, replay: Int, accen
 }
 
 @Composable
-private fun ToyGrid(style: ArrivalMotion, opening: Boolean, ms: () -> Float, accent: Color, ink: Color, from: Offset, timing: ArrivalTiming = ArrivalTiming()) {
+internal fun ToyGrid(style: ArrivalMotion, opening: Boolean, ms: () -> Float, accent: Color, ink: Color, from: Offset, timing: ArrivalTiming = ArrivalTiming()) {
     val arrival = remember(style, opening, timing) {
         if (opening) GridArrival(GridBoard(), style, ms, from = from, openingTiming = timing)
         else GridArrival(GridBoard(), ArrivalMotion.OFF, { 0f }, style, ms, changeTiming = timing)

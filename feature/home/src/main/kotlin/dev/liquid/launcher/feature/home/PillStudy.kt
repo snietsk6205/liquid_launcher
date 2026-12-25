@@ -167,7 +167,7 @@ internal fun StudyPillItem(controller: HomeController, look: StudyItemLook, colo
                 )
             }
             if (showRing) StudyItemRing(look.ring, day, now, color, accent, outer, stroke)
-            StudyItemFace(look, accent, color, apps, day, Modifier.size(item))
+            StudyItemFace(look, accent, color, apps, day, now, Modifier.size(item))
         }
         if (withText && glance != null) {
             Spacer(Modifier.width(6.dp))
@@ -177,7 +177,7 @@ internal fun StudyPillItem(controller: HomeController, look: StudyItemLook, colo
 }
 
 @Composable
-private fun StudyItemFace(look: StudyItemLook, accent: Color, color: Color, apps: Map<AppRef, AppEntry>, day: StudyDay, modifier: Modifier) {
+private fun StudyItemFace(look: StudyItemLook, accent: Color, color: Color, apps: Map<AppRef, AppEntry>, day: StudyDay, now: Long, modifier: Modifier) {
     val shape = remember(look.frame) { frameShape(look.frame) }
     val framed = shape != null && look.look == "glyph"
     Box(
@@ -204,7 +204,7 @@ private fun StudyItemFace(look: StudyItemLook, accent: Color, color: Color, apps
                     LauncherIcon(glyphIcon(look.glyph), contentDescription = "Today", tint = color, size = look.sizeDp.dp)
                 }
             }
-            "circle" -> LiquidCircle(day, accent, color, Modifier.fillMaxSize())
+            "circle" -> LiquidCircle(day, now, accent, color, Modifier.fillMaxSize())
             else -> LauncherIcon(
                 glyphIcon(look.glyph), contentDescription = "Today",
                 tint = if (framed) readableOn(accent) else color,
@@ -248,13 +248,31 @@ private fun StudyItemRing(style: String, day: StudyDay, now: Long, color: Color,
 }
 
 /**
- * A circle of liquid that rises as the day's blocks are done; it sloshes when the level changes and settles
+ * How full the study circle is: the share of the day's study time behind you. A block marked done counts whole, a skipped
+ * one not at all, any other by how much of it has passed. 0.21.0: only blocks marked done counted, so the circle stayed
+ * empty all day for anyone who does not mark them. A day without blocks fills with its classes.
+ */
+internal fun dayLevel(day: StudyDay, now: Long): Float {
+    val events = day.blocks.ifEmpty { day.classes }
+    val total = events.sumOf { (it.end - it.begin).coerceAtLeast(0) }
+    if (total == 0L) return 0f
+    val passed = events.sumOf { e ->
+        when (e.status) {
+            StudyStatus.Done -> (e.end - e.begin).coerceAtLeast(0)
+            StudyStatus.Skipped -> 0L
+            else -> (now - e.begin).coerceIn(0, (e.end - e.begin).coerceAtLeast(0))
+        }
+    }
+    return (passed.toFloat() / total).coerceIn(0f, 1f)
+}
+
+/**
+ * A circle of liquid that rises through the day's study time ([dayLevel]); it sloshes when the level changes and settles
  * flat-ish, with no animation running while nothing changes.
  */
 @Composable
-private fun LiquidCircle(day: StudyDay, accent: Color, color: Color, modifier: Modifier) {
-    val total = day.blocks.size
-    val target = if (total == 0) 0f else day.blocks.count { it.status == StudyStatus.Done }.toFloat() / total
+private fun LiquidCircle(day: StudyDay, now: Long, accent: Color, color: Color, modifier: Modifier) {
+    val target = dayLevel(day, now)
     val level by animateFloatAsState(target, spring(dampingRatio = 0.35f, stiffness = MotionScale.stiffness(90f)), label = "liquidLevel")
     Canvas(modifier) {
         val r = this.size.minDimension / 2f

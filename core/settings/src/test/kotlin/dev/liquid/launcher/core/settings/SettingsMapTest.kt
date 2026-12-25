@@ -35,6 +35,19 @@ class SettingsMapTest {
     }
 
     @Test
+    fun topicsKeepEveryOptionOnceAndNameRealOnes() {
+        for (surface in SettingsMap.visibleSurfaces) for (tab in SettingsTab.entries) {
+            val settings = SettingsMap.settingsOf(surface, tab)
+            val grouped = SettingsMap.grouped(surface, settings).flatMap { it.second }
+            assertEquals("${surface.id} $tab", settings.map { it.key }.sorted(), grouped.map { it.key }.sorted())
+        }
+        for ((id, keys) in SettingsMap.topicKeys) {
+            val own = SettingsMap.settingsOf(SettingsMap.surface(id)!!).map { it.key }
+            for (key in keys) assertTrue("$id: $key", own.any { if (key.endsWith("*")) it.startsWith(key.dropLast(1)) else it == key })
+        }
+    }
+
+    @Test
     fun eightEntriesEachWithPages() {
         // 0.16.0 (D209): Calendar is the eighth, after Study.
         assertEquals(8, SettingsEntry.entries.size)

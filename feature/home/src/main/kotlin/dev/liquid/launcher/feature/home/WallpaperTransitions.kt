@@ -24,8 +24,13 @@ internal object WallpaperTransitions {
         "liquid", "ripple", "pill", "ink", "shine", "melt",
         // 0.18.0 (Phase 5): ported from gl-transitions (MIT; see below), and the launcher's own shatter and sand.
         "burn", "glitch", "crosswarp", "pixelate", "iris", "slats", "wipe", "perlin", "zoomblur", "shatter", "sand",
+        // 0.21.0 (D240): ported from skwd-paper, a wall of the library's pictures and Med's guide lines (TransitionScenes.kt).
+        "inkwell", "guides", "wall", "slatturn", "arcade", "cutout", "relay", "heart",
         "zoom", "depth", "slide", "fade", "none",
     )
+
+    /** 0.21.0: the styles drawn from pictures of both screens (TransitionScenes.kt, SandTransition.kt), over a home screen that waits. */
+    val scenes: Set<String> = TransitionScene.styles + "sand"
 
     /** 0.18.0: the styles drawn by a shader with the common uniforms (image, size, progress, origin, density). */
     private val ported = setOf("burn", "glitch", "crosswarp", "pixelate", "iris", "slats", "wipe", "perlin", "zoomblur", "shatter")
@@ -38,6 +43,14 @@ internal object WallpaperTransitions {
         "crosswarp" -> "Cross warp"
         "zoomblur" -> "Zoom blur"
         "perlin" -> "Noise"
+        "inkwell" -> "Inkwell drop"
+        "guides" -> "Guide lines"
+        "wall" -> "Picture wall"
+        "slatturn" -> "Slat turn"
+        "arcade" -> "Sunlit arcade"
+        "cutout" -> "Photo cutout"
+        "relay" -> "Crop relay"
+        "heart" -> "Paper heart"
         else -> style.replaceFirstChar { it.uppercase() }
     }
 
@@ -46,6 +59,8 @@ internal object WallpaperTransitions {
 
     /** The curve progress follows: shader styles sweep at a steady pace, the others decelerate softly. */
     fun easing(style: String): Easing = when (style) {
+        // The scenes carry their own curves.
+        in TransitionScene.styles -> if (style == "inkwell") CubicBezierEasing(0.3f, 0.1f, 0.45f, 1f) else androidx.compose.animation.core.LinearEasing
         "ripple", "pill", "ink", "shine", "melt", "burn", "iris", "slats", "wipe", "perlin", "shatter", "sand" -> CubicBezierEasing(0.35f, 0f, 0.25f, 1f)
         "glitch", "crosswarp", "pixelate", "zoomblur" -> CubicBezierEasing(0.45f, 0f, 0.35f, 1f)
         else -> CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -58,6 +73,14 @@ internal object WallpaperTransitions {
         "shine" -> 1.2f
         "burn", "perlin", "shatter" -> 1.4f
         "sand" -> 3.2f
+        // 0.21.0: whole little films; at the default 520 ms these are 1.6 to 3 seconds (a tap skips to the end).
+        "inkwell" -> 3f
+        "guides" -> 3.9f
+        "wall" -> 4f
+        "relay" -> 4.8f
+        "slatturn", "arcade" -> 5f
+        "cutout" -> 5.4f
+        "heart" -> 5.8f
         "slats", "iris", "wipe", "crosswarp" -> 1.15f
         else -> 1f
     }
@@ -410,6 +433,12 @@ internal object WallpaperTransitions {
         val failed = (sources.keys - ok.toSet()).toMutableList()
         // 0.18.0: sand's cut shader too (made per transition in SandTransition), so the emulator test checks it.
         if (runCatching { RuntimeShader(SAND_CUT_SHADER) }.isSuccess) ok += "sand" else failed += "sand"
+        if (runCatching { RuntimeShader(TransitionScene.INKWELL) }.isSuccess) ok += "inkwell" else failed += "inkwell"
+        // 0.21.0: the grains' own programs, one a pattern.
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            val bad = SandPattern.entries.mapNotNull { p -> runCatching { SandMesh.specification(p) }.exceptionOrNull()?.let { "${p.id}: ${it.message}" } }
+            if (bad.isEmpty()) ok += "sand grains" else failed += "sand grains (${bad.joinToString("; ").take(300)})"
+        }
         dev.liquid.launcher.core.common.DebugLog.event(
             "Wallpaper",
             "transition shaders ready: " + ok.joinToString(", ") + if (failed.isEmpty()) "" else "; failed: " + failed.joinToString(", "),
@@ -472,11 +501,6 @@ internal object WallpaperTransitions {
                     setFloatUniform("origin", o.x, o.y)
                     setFloatUniform("density", density)
                 }
-            }
-            // Drawn by SandTransition; the picture itself only goes once the grains are gone.
-            "sand" -> {
-                alpha = 0f
-                true
             }
             "slide" -> {
                 translationX = -pc * size.width

@@ -1,6 +1,7 @@
 package dev.liquid.launcher.feature.home
 
 import dev.liquid.launcher.core.data.ColourFamily
+import dev.liquid.launcher.core.data.RememberedImage
 import dev.liquid.launcher.core.data.VideoSpec
 import dev.liquid.launcher.core.data.WallpaperItem
 import org.junit.Assert.assertEquals
@@ -43,9 +44,15 @@ class SliceFilterTest {
     }
 
     @Test fun linkedFoldersOnlyWithoutAColour() {
-        assertTrue(SliceFilter().folders)
-        assertTrue(SliceFilter(SliceShow.FOLDERS).folders)
-        assertFalse(SliceFilter(SliceShow.RECENT).folders)
-        assertFalse(SliceFilter(colour = ColourFamily.RED).folders)
+        val red = RememberedImage("u", colour = 0xFFD02020.toInt())
+        val unknown = RememberedImage("v")
+        assertTrue(SliceFilter().folder(unknown))
+        assertTrue(SliceFilter(SliceShow.FOLDERS).folder(unknown))
+        assertFalse(SliceFilter(SliceShow.RECENT).folder(red))
+        // 0.21.0: folders and a colour together was always empty.
+        assertTrue(SliceFilter(SliceShow.FOLDERS, ColourFamily.RED).folder(red))
+        assertTrue(SliceFilter(colour = ColourFamily.RED).folder(red))
+        assertFalse(SliceFilter(SliceShow.FOLDERS, ColourFamily.BLUE).folder(red))
+        assertFalse(SliceFilter(SliceShow.FOLDERS, ColourFamily.RED).folder(unknown))
     }
 }

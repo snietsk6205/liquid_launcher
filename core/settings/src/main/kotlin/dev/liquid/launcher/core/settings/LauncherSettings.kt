@@ -457,6 +457,13 @@ object LauncherSettings {
         section = "folders", keywords = "folder columns grid open",
     )
 
+    val FolderCorner = IntSetting(
+        key = "folder.corner", default = 32, min = 0, max = 48, step = 2, unit = "dp",
+        title = "Corners of an open folder",
+        summary = "How round its panel is; 0 is square",
+        section = "folders", keywords = "folder corner radius round square open panel",
+    )
+
     // ---- Dock ----
 
     val DockEnabled = BoolSetting(
@@ -469,6 +476,12 @@ object LauncherSettings {
         key = "dock.slots", default = 5, min = 3, max = 7,
         title = "Apps in the dock",
         section = "dock", keywords = "dock slots count",
+    )
+    val DockIconSize = IntSetting(
+        key = "dock.iconSize", default = 50, min = 36, max = 62, step = 2, unit = "dp",
+        title = "Icon size in the dock",
+        summary = "The dock grows and shrinks with it",
+        section = "dock", keywords = "dock icon size big small",
     )
     val DockBackground = ChoiceSetting(
         key = "dock.background", default = "glass",
@@ -2423,6 +2436,15 @@ object LauncherSettings {
         "zoomblur" to "Zoom blur: it streaks away into a blur",
         "shatter" to "Shatter: it breaks into tiles that drop away",
         "sand" to "Sand: it blows away as grains (Sand pattern below)",
+        // 0.21.0 (D240): from skwd-paper (MIT), a wall of your own pictures, and the guide lines.
+        "inkwell" to "Inkwell drop: a drop falls in and the new screen spreads behind its wave",
+        "guides" to "Guide lines: four lines close on a spot and the new screen opens between them, blocks first",
+        "wall" to "Picture wall: a flight across a wall of your pictures to the new one",
+        "slatturn" to "Slat turn: the screen comes apart into slats that spin round to the new one",
+        "arcade" to "Sunlit arcade: a walk past sunlit columns to the next picture",
+        "cutout" to "Photo cutout: cut out of paper, printed in black and white, then in colour",
+        "relay" to "Crop relay: the two screens share the space and a strip carries one to the other",
+        "heart" to "Paper heart: a paper heart lands, is printed with the new screen and opens",
         "zoom" to "Zoom: you pass through the old screen",
         "depth" to "Depth: the old one sinks, the new one comes forward",
         "slide" to "Slide",
@@ -2431,11 +2453,55 @@ object LauncherSettings {
     )
     val WallpaperTransition = ChoiceSetting(
         key = "wallpaper.transition", default = "ripple",
-        options = transitionStyles,
+        options = listOf("random" to "Surprise me: a different one each time") + transitionStyles,
         title = "Transition",
-        summary = "When the wallpaper or the layout changes: wallpaper, icons and widgets change together. Ripple, ink, shine and melt run on the GPU",
+        summary = "When the wallpaper or the layout changes: wallpaper, icons and widgets change together. Tap to skip a long one",
         section = "wallpaper", keywords = "wallpaper transition crossfade fade animation layout switch",
     )
+    // ---- Magic (0.21.0, D245): what the home screen does by itself ----
+
+    val MagicSun = BoolSetting(
+        key = "magic.sun", default = false,
+        title = "Your wallpaper follows the sun",
+        summary = "Rosy at dawn, as it is by day, golden before sunset, blue at dusk, dim and cool at night. No location needed",
+        section = "magic", keywords = "magic sun daylight time of day golden hour sunset sunrise night dawn dusk warm wallpaper light",
+    )
+    val MagicSunStrength = IntSetting(
+        key = "magic.sunStrength", default = 70, min = 20, max = 100, step = 5, unit = "%",
+        title = "How strong the light is",
+        section = "magic", keywords = "magic sun strength amount light tint",
+    )
+    val MagicTilt = IntSetting(
+        key = "magic.tilt", default = 0, min = 0, max = 100, step = 5, unit = "%",
+        title = "Depth when you tilt the phone",
+        summary = "The wallpaper slides behind the icons as you tilt, like looking through a window. 0 is off; it uses a little battery while the phone moves",
+        section = "magic", keywords = "magic tilt depth parallax 3d gyroscope sensor window perspective",
+    )
+    val MagicCharge = ChoiceSetting(
+        key = "magic.charge", default = "liquid",
+        options = listOf("liquid" to "Liquid", "ring" to "Ring of light", "off" to "Off"),
+        title = "When you plug in",
+        summary = "On the home screen: the screen fills with liquid up to your battery level, or light runs round its edge",
+        section = "magic", keywords = "magic charging charger plug battery liquid wave ring light animation",
+    )
+    val MagicUnlock = ChoiceSetting(
+        key = "magic.unlock", default = "off",
+        options = listOf(
+            "off" to "Off: the icons are there",
+            "random" to "Surprise me: a different one each time",
+            "shockwave" to "Shockwave: thrown out from the middle",
+            "origami" to "Origami: each unfolds",
+            "domino" to "Domino: they tip up one after another",
+            "rain" to "Rain: they drop from above",
+            "waveZoom" to "Wave zoom: a wave that zooms them in",
+            "curtain" to "Curtain: the outer columns first",
+            "spring" to "Spring: they bounce up from below",
+        ),
+        title = "When you unlock",
+        summary = "How the icons fly in the first time you see the home screen after the screen was off",
+        section = "magic", keywords = "magic unlock icons fly in entrance arrival animation wake",
+    )
+
     /** 0.18.0 (Phase 4): what the home menu's Wallpaper opens. */
     val WallpaperPicker = ChoiceSetting(
         key = "wallpaper.picker", default = "slices",
@@ -3491,6 +3557,13 @@ object LauncherSettings {
         key = "state.lastSystemLauncher", default = "",
         title = "Last detected system launcher", section = "state", hidden = true,
     )
+    /** 0.21.0 (D245): what Remix changed, as it was before the first one, so "Undo" survives leaving Settings; empty: nothing to undo. */
+    val RemixBefore = TextSetting(
+        key = "state.remixBefore", default = "", title = "Settings before Remix", section = "state", hidden = true,
+    )
+    val RemixName = TextSetting(
+        key = "state.remixName", default = "", title = "The last Remix", section = "state", hidden = true,
+    )
     val StatsKey = TextSetting(
         key = "stats.key", default = "", title = "What the counts below were collected for",
         section = "state", hidden = true,
@@ -3533,8 +3606,8 @@ object LauncherSettings {
         HomeColumns, HomeRows, HomeIconSize, HomeLabels, HomeLabelSize,
         HomePageTransition,
         ThemeTextColor, ThemeAccent, ThemeGlassColor, ThemeFont, ThemeClockFont, ThemeClockWeight, ThemeIconShape, ThemeFontFile,
-        FolderPreview, FolderBackground, FolderShape, FolderTapFirst, FolderColumns,
-        DockEnabled, DockSlots, DockBackground, DockLabels,
+        FolderPreview, FolderBackground, FolderShape, FolderTapFirst, FolderColumns, FolderCorner,
+        DockEnabled, DockSlots, DockIconSize, DockBackground, DockLabels,
         IconPack, IconPackHome, IconPackDrawer, IconMask,
         ThemedIcons, ThemedIconsWhere, ThemedIconsUncovered, ThemedIconsPacks, ThemedIconsColors, ThemedIconsStyle,
         HomeMarginSide, HomeMarginTop, HomeMarginBottom, Clock24h, ClockSize, ClockDate, ClockGlass,
@@ -3596,10 +3669,12 @@ object LauncherSettings {
         PressFeel, PressDepth, PressSpeed, EditWobble, PressWobble, TouchLight,
         WallpaperEffect, WallpaperEffectAmount, WallpaperEffectSpeed, WallpaperEffectBrightness, WallpaperEffectSize,
         WallpaperEffectColour, WallpaperEffectReact,
+        MagicSun, MagicSunStrength, MagicTilt, MagicCharge, MagicUnlock,
     ) + GlassDefault.settings + glassSurfaces.flatMap { it.settings } + listOf(
         LogEnabled, LogVerbosity, LogSize, RestartEvery, RestartNightAt,
         SlicesHeight, SlicesCollapsed, SlicesOpen, SlicesSkew, SlicesSpacing, SlicesX, SlicesY, SlicesCurve, SlicesWobble,
         SlicesBlur, SlicesDim, SlicesApplyTo, SlicesTransitionMode, SlicesTransition, SlicesTransitionList, SlicesListAt, SlicesSpeed,
+        RemixBefore, RemixName,
         RecentlyChanged, LastSystemLauncherVersion, LastSystemLauncher, DetectorVerified,
         StatsKey, StatsHomeSeen, StatsHomeUnseen, StatsRecentsSeen, StatsRecentsUnseen, StatsInterrupted, StatsFallbacks, StatsReopened, SetupAppLaunchDone, SetupEmptyHomeDone, SetupMacrosDone,
     )

@@ -22,6 +22,10 @@ import kotlinx.coroutines.launch
 /** The hand-written object graph: everything that lives as long as the process. */
 class LauncherApp : Application() {
 
+    /** 0.21.0: the screen went off since the home screen was last shown (read and cleared by MainActivity). */
+    @Volatile
+    internal var screenWasOff = false
+
     lateinit var settings: SettingsStore
         private set
     lateinit var wallpaper: WallpaperStore
@@ -75,6 +79,8 @@ class LauncherApp : Application() {
         SettingsPreviews.animationTile = { kind, option, speed, replay, accent, ink, modifier ->
             dev.liquid.launcher.feature.home.AnimationTile(kind, option, speed, replay, accent, ink, modifier)
         }
+        SettingsPreviews.transitionTile = { style, playing, modifier -> dev.liquid.launcher.feature.home.TransitionTile(style, playing, modifier) }
+        SettingsPreviews.magicTile = { kind, option, amount, modifier -> dev.liquid.launcher.feature.home.MagicTile(kind, option, amount, modifier) }
 
         // 0.16.1: what the start costs on the main thread (it is shared with the redirect), measured before anything
         // is moved off it: one line per start in the debug log.
@@ -125,6 +131,7 @@ class LauncherApp : Application() {
         val receiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(context: android.content.Context, intent: android.content.Intent) {
                 if (intent.action != android.content.Intent.ACTION_SCREEN_OFF) return
+                screenWasOff = true
                 // A wallpaper still waiting to be handed to the system goes now: nobody is looking.
                 wallpaper.flushSystemWrite()
                 // 0.19.0 (D232): a restart that is due happens now, if nothing is in the way (a moment later, so the

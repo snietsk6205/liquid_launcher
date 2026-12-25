@@ -96,11 +96,11 @@ object SettingsMap {
         ),
         SettingsSurface(
             "dock", "Dock", "A row of apps above the pill on every page", SettingsEntry.HOME, listOf("dock"),
-            mapOf(L to listOf("dock.enabled", "dock.slots", "dock.labels"), K to listOf("dock.background")),
+            mapOf(L to listOf("dock.enabled", "dock.slots", "dock.iconSize", "dock.labels"), K to listOf("dock.background")),
         ),
         SettingsSurface(
             "folders", "Folders", "Preview, tile, columns and what a tap does", SettingsEntry.HOME, listOf("folders"),
-            mapOf(L to listOf("folder.preview", "folder.columns"), K to listOf("folder.background", "folder.shape"), B to listOf("folder.tapFirst")),
+            mapOf(L to listOf("folder.preview", "folder.columns"), K to listOf("folder.background", "folder.shape", "folder.corner"), B to listOf("folder.tapFirst")),
         ),
         SettingsSurface(
             "clock", "Clock", "Defaults for new clocks; each clock has its own Customise sheet", SettingsEntry.HOME, listOf("clock"),
@@ -252,16 +252,21 @@ object SettingsMap {
         ),
         // ---- Wallpaper and layouts ----
         SettingsSurface(
-            "wallpaper", "Wallpaper", "Blur and dim, parallax, transitions, changing by itself, the lock screen", SettingsEntry.WALLPAPER, listOf("wallpaper"),
+            "wallpaper", "Wallpaper", "Blur and dim, parallax, changing by itself, the lock screen", SettingsEntry.WALLPAPER, listOf("wallpaper"),
             mapOf(
                 L to listOf("wallpaper.parallax"),
                 K to listOf("wallpaper.homeBlur", "wallpaper.homeDim"),
                 B to listOf(
-                    "wallpaper.transition", "wallpaper.transitionMs", "wallpaper.rotation", "wallpaper.rotationPool", "wallpaper.rotationShuffle",
+                    "wallpaper.rotation", "wallpaper.rotationPool", "wallpaper.rotationShuffle",
                     "wallpaper.rotationMinutes", "wallpaper.rotationTimes",
                 ),
                 M to listOf("wallpaper.lockMode", "wallpaper.systemWrite"),
             ),
+        ),
+        // 0.21.0 (D244): every transition as a small moving picture of your own wallpapers; it was a list of 28 lines.
+        SettingsSurface(
+            "transitions", "Transitions", "How one wallpaper turns into the next: tap one to see it play with your own pictures", SettingsEntry.WALLPAPER, listOf("wallpaper"),
+            mapOf(K to listOf("wallpaper.transition", "wallpaper.transitionMs", "wallpaper.sandPattern")),
         ),
         // 0.16.0: the library's own options, and what each layout keeps of the wallpaper (D202).
         // 0.19.0 (D233): the Slices picker's own page; the same settings as its gear button.
@@ -304,6 +309,11 @@ object SettingsMap {
             mapOf(B to listOf("layouts.autoSave", "layouts.windowFrom", "layouts.windowTo", "layouts.windowDays")),
         ),
         // ---- Motion and feel ----
+        // 0.21.0 (D245).
+        SettingsSurface(
+            "magic", "Magic", "A wallpaper that follows the sun, depth when you tilt, liquid when you plug in, icons that fly in", SettingsEntry.MOTION,
+            listOf("magic"), mapOf(K to listOf("magic.*")), rest = K,
+        ),
         SettingsSurface(
             "motion", "Motion and haptics", "Opening apps, the feel and speed of animations, haptic ticks", SettingsEntry.MOTION, listOf("motion"),
             mapOf(B to listOf("motion.*")),
@@ -423,6 +433,103 @@ object SettingsMap {
         Editor("Theme lab", "Every option of your WM Keyboard theme on every button, chip, pill, sheet and menu, with presets (Before 0.10.2)",
             "theme lab keyboard wm colours colors pills search bar tint material accent blueberry preset before", "buttons", SettingsTab.LOOK),
     )
+
+    /**
+     * 0.21.0 (D244): the headings a long tab is read under: a page's options by topic, each with its keys (`*` ends a
+     * prefix). What no topic names comes first, without a heading.
+     */
+    private val topics: Map<String, List<Pair<String, List<String>>>> = mapOf(
+        "home" to listOf(
+            "Grid" to listOf("home.columns", "home.rows", "home.iconSize", "home.margin*"),
+            "Labels" to listOf("home.label*"),
+        ),
+        "pill" to listOf(
+            "Size and place" to listOf("pill.position", "pill.offset", "pill.width", "pill.height", "pill.iconSize", "pill.corner"),
+            "Live items" to listOf("pill.live.*"),
+            "The study item" to listOf("pill.study.*"),
+        ),
+        "gestures" to listOf(
+            "One finger" to listOf("gesture.swipe*", "gesture.doubleTap", "gesture.longPress"),
+            "Two fingers" to listOf("gesture.pinch*", "gesture.two*"),
+            "Along the edges" to listOf("gesture.edge*"),
+        ),
+        "drawer" to listOf(
+            "Apps" to listOf("drawer.columns", "drawer.iconSize", "drawer.rowGap", "drawer.sideMargin"),
+            "Labels" to listOf("drawer.label*"),
+            "Order" to listOf("drawer.fromBottom", "drawer.sort", "drawer.work"),
+            "Opening and closing" to listOf(
+                "drawer.transition", "drawer.travel", "drawer.pillMorph", "drawer.speed", "drawer.bounce", "drawer.rise", "drawer.autoKeyboard",
+                "drawer.closeOnLaunch",
+            ),
+            "Scrolling" to listOf("drawer.scroll*", "drawer.overscroll"),
+        ),
+        "tags" to listOf(
+            "Tabs" to listOf("drawer.tabs*"),
+            "Tag chips" to listOf("tags.*"),
+        ),
+        "index" to listOf(
+            "The rail" to listOf("index.rail*"),
+            "Letters" to listOf("index.visibility", "index.side", "index.reach", "index.ends", "index.letter*", "index.spacing", "index.string*", "index.focus"),
+            "Bubble" to listOf("index.bubble*"),
+            "Letter areas" to listOf("index.dial*", "index.areasOnly"),
+        ),
+        "search" to listOf(
+            "What it finds" to listOf("search.find.*"),
+            "Web and Claude" to listOf("search.engine", "search.claude*"),
+        ),
+        "study" to listOf(
+            "Line under the clock" to listOf("study.clock*", "study.line*"),
+            "Blocks and tasks" to listOf("study.writeBack", "study.overdueDays", "study.noticeLead", "study.attendance", "study.speedBump*"),
+            "The day" to listOf("study.leaveBy", "study.commute", "study.rest", "study.windDown", "study.latestEnd"),
+            "Quiet" to listOf("study.quiet*"),
+            "Coming home" to listOf("study.arrival*", "study.homeWifi", "study.shiftLead"),
+            "Calendars" to listOf("study.blockCalendars", "study.taskCalendars", "study.classCalendars", "study.feedCalendar"),
+            "Claude" to listOf("study.claudeApp", "study.header", "study.checkin", "study.templates"),
+            "Links" to listOf("study.planLink", "study.linkOpener"),
+        ),
+        "theme" to listOf(
+            "Colours" to listOf("theme.textColor", "theme.accent", "theme.glassColor"),
+            "Fonts" to listOf("theme.font", "theme.clockFont", "theme.clockWeight"),
+        ),
+        "icons" to listOf(
+            "In the wallpaper's colours" to listOf("icons.themed*"),
+            "Icon-pack icons" to listOf("icons.thickness", "icons.tint", "icons.edge", "icons.packShape", "icons.corner", "icons.plate*"),
+        ),
+        "glass" to listOf(
+            "Blur and colour" to listOf("glass.all.*", "glass.tintMode", "glass.saturation", "glass.brightness", "glass.grain"),
+            "Edge and light" to listOf("glass.bevel", "glass.specular", "glass.rim", "glass.rimColour", "glass.glow", "glass.lightAngle", "glass.dispersion*"),
+            "Depth" to listOf("glass.thickness", "glass.shade", "glass.depth", "glass.swell", "glass.shadow"),
+            "Pill" to listOf("glass.pill.*"),
+            "Drawer" to listOf("glass.drawer.*"),
+            "Long-press menu" to listOf("glass.menu.*"),
+            "Clock" to listOf("glass.clock.*"),
+        ),
+        "slices" to listOf(
+            "Size" to listOf("slices.height", "slices.collapsed", "slices.open", "slices.spacing"),
+            "Shape and place" to listOf("slices.skew", "slices.curve", "slices.x", "slices.y"),
+        ),
+        "motion" to listOf(
+            "Movement" to listOf("motion.launch", "motion.style", "motion.speed"),
+            "Vibration" to listOf("motion.haptic*"),
+        ),
+        "notices" to listOf("Tell me about" to listOf("notices.kind.*")),
+        "magic" to listOf(
+            "The wallpaper" to listOf("magic.sun*", "magic.tilt"),
+            "Moments" to listOf("magic.charge", "magic.unlock"),
+        ),
+    )
+
+    /** [settings] of [surface] under its topics, in their order; the ones without a topic first, under null. */
+    fun grouped(surface: SettingsSurface, settings: List<Setting<*>>): List<Pair<String?, List<Setting<*>>>> {
+        val titles = topics[surface.id] ?: return if (settings.isEmpty()) emptyList() else listOf(null to settings)
+        fun topicOf(key: String): String? = titles.firstOrNull { (_, keys) -> key in keys }?.first
+            ?: titles.firstOrNull { (_, keys) -> keys.any { it.endsWith("*") && key.startsWith(it.dropLast(1)) } }?.first
+        val by = settings.groupBy { topicOf(it.key) }
+        return (listOf<String?>(null) + titles.map { it.first }).mapNotNull { t -> by[t]?.let { t to it } }
+    }
+
+    /** The keys the topics name, for the tests. */
+    internal val topicKeys: Map<String, List<String>> get() = topics.mapValues { (_, list) -> list.flatMap { it.second } }
 
     /** The [editors] every word of [query] matches (in its name, what it does or its words). */
     fun searchEditors(query: String): List<Editor> {

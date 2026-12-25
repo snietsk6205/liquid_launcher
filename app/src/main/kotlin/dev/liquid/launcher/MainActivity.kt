@@ -364,7 +364,11 @@ class MainActivity : ComponentActivity() {
         // whole screen fades in over the system's home screen; the redirect then never asks for the last picture.
         val settings = (application as LauncherApp).settings
         val fades = settings.get(LauncherSettings.SettleStyle) != "none" && settings.get(LauncherSettings.SettleDuration) > 0
-        returnState.onReturn(animate = !firstStart && fades, wholeScreen = fades)
+        // 0.21.0 (D245): the first time the home screen shows after the screen was off, its icons can fly in.
+        val app = application as LauncherApp
+        val afterUnlock = app.screenWasOff && settings.get(LauncherSettings.MagicUnlock) != "off"
+        app.screenWasOff = false
+        returnState.onReturn(animate = !firstStart && fades, wholeScreen = fades, afterUnlock = afterUnlock)
         dev.liquid.launcher.feature.home.KeyboardLeaving.active = false
         firstStart = false
         applyExcludeFromRecents()

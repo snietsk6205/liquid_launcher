@@ -9,6 +9,7 @@ object SettingDependencies {
             listOf(surface.blur, surface.refraction, surface.tint).forEach { map[it.key] = custom }
         }
         map[LauncherSettings.HomeLabelSize.key] = LauncherSettings.HomeLabels
+        map[LauncherSettings.MagicSunStrength.key] = LauncherSettings.MagicSun
         map[LauncherSettings.GlassSwell.key] = LauncherSettings.GlassDepth
         for (s in listOf(LauncherSettings.StudyQuietPeople, LauncherSettings.StudyQuietEmail, LauncherSettings.StudyQuietTags)) {
             map[s.key] = LauncherSettings.StudyQuiet
@@ -71,6 +72,7 @@ object SettingDependencies {
             LauncherSettings.GlassGrain, LauncherSettings.GlassSwell, LauncherSettings.GlassDispersionAmount,
         )
         mapOf(
+            LauncherSettings.WallpaperSandPattern.key to (LauncherSettings.WallpaperTransition to setOf("sand", "random")),
             LauncherSettings.PillStudyGlyph.key to (look to setOf("glyph")),
             LauncherSettings.PillStudyFrame.key to (look to setOf("glyph", "app", "picture")),
             LauncherSettings.PillStudyRing.key to (look to setOf("glyph", "app", "picture")),
@@ -86,7 +88,7 @@ object SettingDependencies {
     fun whyOff(setting: Setting<*>, store: SettingsStore): String? {
         choiceParents[setting.key]?.let { (choice, values) ->
             if (store.get(choice) !in values) {
-                return "Only when \u201C${choice.title}\u201D is " + values.joinToString(" or ") { "\u201C${choice.labelOf(it)}\u201D" }
+                return "Only when \u201C${choice.title}\u201D is " + values.joinToString(" or ") { "\u201C${choice.labelOf(it).substringBefore(':')}\u201D" }
             }
         }
         offParents[setting.key]?.let { off -> if (store.get(off)) return "Only when \u201C${off.title}\u201D is off" }

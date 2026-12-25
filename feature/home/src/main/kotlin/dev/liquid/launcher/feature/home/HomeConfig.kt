@@ -162,6 +162,8 @@ data class FolderConfig(
     val iconShape: String = "system",
     val tapFirst: Boolean = false,
     val columns: Int = 4,
+    /** 0.21.0: the corners of an open folder. */
+    val cornerDp: Int = 32,
 )
 
 fun SettingsStore.folderConfig() = FolderConfig(
@@ -171,6 +173,7 @@ fun SettingsStore.folderConfig() = FolderConfig(
     iconShape = get(S.ThemeIconShape),
     tapFirst = get(S.FolderTapFirst),
     columns = get(S.FolderColumns),
+    cornerDp = get(S.FolderCorner),
 )
 
 /** The drawer's letter index. */

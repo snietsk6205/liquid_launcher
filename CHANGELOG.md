@@ -6,6 +6,46 @@ Updates screen shows it before you install, and the launcher shows it once after
 
 Versions marked *not published on its own* were built but came to the phone inside the next release.
 
+## 0.21.0 — 2026-12-25
+
+### Added
+- **Settings › Motion and feel › Magic**, four things the home screen does by itself, each shown moving at the top of the
+  page:
+  - **Your wallpaper follows the sun**: rosy at dawn, as it is by day, golden before sunset, blue at dusk, cool and dim
+    at night. It needs no location. Off until you switch it on.
+  - **Depth when you tilt the phone**: the wallpaper slides behind the icons like a view through a window. Off until you
+    move its slider.
+  - **When you plug in**: the home screen fills with liquid up to your battery level, or a ring of light runs round the
+    edge. On, with the liquid.
+  - **When you unlock**: the icons fly in, in one of seven ways or a different one each time. Off until you pick one.
+- **Remix**, on the first screen of Settings: one tap rolls a whole look (glass, touch effects, wallpaper transition, and how
+  apps, menus and folders move), made of parts that suit each other. Again rolls another, Undo brings back everything as
+  it was, Keep keeps it. Your wallpaper, colours, fonts and theme are not touched.
+- **Eight new wallpaper transitions.** From skwd-wall: Inkwell drop, Slat turn, Sunlit arcade, Photo cutout, Crop relay and
+  Paper heart. Guide lines is the one from your video. Picture wall flies across a wall of your own wallpapers. A tap
+  skips a long one.
+- **Surprise me**: a different transition each time.
+- **Settings › Wallpaper and layouts › Transitions**: every transition as a small picture made of your own wallpapers.
+  Tap one and it plays at the top; "Play it full screen" shows it on your home screen.
+- Two options that were missing: the size of the icons in the dock, and the corners of an open folder.
+
+### Changed
+- **Settings has a new first screen**: your home screen live, with Remix, Theme lab, Wallpaper, Transitions and Magic beside
+  it; the redirect in one line (tap it for the details); what you changed last; and eight tiles that say how each part
+  is set now.
+- Long pages of options are sorted under headings. Long choices open in a sheet from the bottom, with each option's name and
+  what it does under it. A page's row says how many options you changed on it. The "i" on every option is gone: hold an
+  option to read more about it.
+- The Slices picker's bar, Filter and Adjust follow the Theme lab: its colours, corners, fonts and chips.
+- The Slices picker, and the sand transition, are drawn in a lighter way that should be smoother.
+
+### Fixed
+- Folders and colours in the Slices picker's Filter could be empty.
+- A folder the launcher may not read was tried and written to the debug log again and again.
+- The study circle in the pill was always empty; it now fills as the day's study time passes.
+- A running focus timer redrew the pill's glass every second.
+- The debug log reported the clock as late when the screen had been off.
+
 ## 0.20.0 — 2026-12-24
 
 ### Added
