@@ -9,9 +9,9 @@ One page, updated with every change. "Shown" is the best proof so far: written, 
 | Request | State | Shown |
 |---|---|---|
 | The picker's bar and panels follow the Theme lab | in 0.21.0 | picture test |
-| New transitions: skwd-paper's six, the video's, picture wall | in 0.21.0 | picture test |
-| A better Settings | in 0.21.0 | picture test |
-| "Wow" settings: Magic, Remix, the Transitions page | in 0.21.0 | picture test |
+| New transitions: skwd-paper's six, the video's, picture wall | in 0.21.0 | emulator |
+| A better Settings | in 0.21.0 | emulator |
+| "Wow" settings: Magic, Remix, the Transitions page | in 0.21.0 | emulator |
 | A minimal Study sheet (the complex one was refused) | not started | |
 | Notification badges on icons | not started | |
 | Study / Free / Night profiles | not started; layout rules and quiet blocks cover part of it | |
