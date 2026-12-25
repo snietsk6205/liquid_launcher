@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -122,6 +124,28 @@ internal fun WallpaperImage(
                 }
             }
     )
+}
+
+/**
+ * 0.21.0 (D248): [image] kept in the graphics chip's own memory once it has rested on screen for a while. Android empties
+ * its picture cache while the screen is off, and the first frame back then had to send the wallpaper and its blurred
+ * copies (some 10 MB each) again: the phone's log had 300 to 800 ms for that frame. Only the resting wallpaper: the copy waits
+ * until a change is over, and whatever reads the pixels keeps the original.
+ */
+@Composable
+internal fun restingInGpu(image: ImageBitmap?, busy: () -> Boolean): ImageBitmap? {
+    val kept by produceState<Pair<ImageBitmap, ImageBitmap>?>(null, image) {
+        value = null
+        val source = image ?: return@produceState
+        do kotlinx.coroutines.delay(1500) while (busy())
+        val copy = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val bitmap = source.asAndroidBitmap()
+            if (bitmap.config == android.graphics.Bitmap.Config.HARDWARE || bitmap.isRecycled) null
+            else runCatching { bitmap.copy(android.graphics.Bitmap.Config.HARDWARE, false) }.getOrNull()
+        } ?: return@produceState
+        value = source to copy.asImageBitmap()
+    }
+    return kept?.takeIf { it.first === image }?.second ?: image
 }
 
 /** The picture of the old screen leaving over the new one (layout or wallpaper change; styles in [WallpaperTransitions]). */

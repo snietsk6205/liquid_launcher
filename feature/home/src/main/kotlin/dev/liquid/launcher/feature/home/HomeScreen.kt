@@ -797,6 +797,7 @@ private fun HomeScreenBody(
             // While a picture is placed, or peeked at with a long press (0.16.0), the home screen draws it as it is.
             val placing = studio?.takeIf { it.drawsSource || it.drawsPeek }
             val shownWallpaper = placing?.let { if (it.drawsPeek) it.peekImage else it.sourceImage } ?: blurredWallpaper ?: image
+            val restingWallpaper = restingInGpu(shownWallpaper.takeIf { placing == null }) { controller.transitionShot != null }
             // The wallpaper takes part in the drawer transition (it drifts and grows a little).
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
@@ -823,7 +824,7 @@ private fun HomeScreenBody(
             ) {
             if (shownWallpaper != null) {
                 WallpaperImage(
-                    image = shownWallpaper,
+                    image = restingWallpaper ?: shownWallpaper,
                     frame = if (placing != null) ({
                         if (placing.drawsPeek) placing.peekFrame(controller.screenWidth, controller.screenHeight)
                         else placing.frame(controller.screenWidth, controller.screenHeight)
@@ -872,7 +873,7 @@ private fun HomeScreenBody(
                         alpha = { studio.fadeAlpha.value },
                     )
                 }
-                val deep = deepWallpaper
+                val deep = restingInGpu(deepWallpaper) { controller.transitionShot != null }
                 if (deep != null && placing == null) {
                     WallpaperImage(
                         image = deep,

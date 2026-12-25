@@ -368,7 +368,9 @@ internal object WallpaperTransitions {
 
     /**
      * The launcher's own: the old screen breaks into tiles that shrink, drop and fade, starting where you tapped. Each
-     * pixel looks for the tile it now shows among its own and the eight around it.
+     * pixel looks for the tile it now shows among its own and the eight around it. 0.21.0: it reads the picture twice at most
+     * (the falling tile that has faded least, over the one still in place), not once per tile: the phone's log had a
+     * frame of 1240 ms in this transition.
      */
     private const val SHATTER = COMMON + """
         float h1(float2 p) { return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
@@ -376,7 +378,9 @@ internal object WallpaperTransitions {
             float cell = 72.0 * density;
             float2 home = floor(p / cell);
             float reach = length(size);
-            half4 outc = half4(0.0);
+            float still = 0.0;
+            float least = 2.0;
+            float2 from = p;
             for (int j = -1; j <= 1; j++) {
                 for (int i = -1; i <= 1; i++) {
                     float2 c = home + float2(float(i), float(j));
@@ -384,19 +388,20 @@ internal object WallpaperTransitions {
                     float start = 0.55 * distance(centre, origin) / reach + 0.12 * h1(c + 3.1);
                     float t = clamp((progress - start) / 0.4, 0.0, 1.0);
                     if (t <= 0.0) {
-                        if (i == 0 && j == 0) outc = image.eval(p);
+                        if (i == 0 && j == 0) still = 1.0;
                         continue;
                     }
                     float s = 1.0 - 0.55 * t;
                     float2 fall = float2((h1(c + 1.7) - 0.5) * 40.0, 220.0 * t) * density * t;
                     float2 q = centre + (p - centre - fall) / s;
-                    if (floor(q / cell) == c) {
-                        half4 k = image.eval(q) * half(1.0 - t);
-                        outc = k + outc * (1.0 - k.a);
+                    if (t < least && floor(q / cell) == c) {
+                        least = t;
+                        from = q;
                     }
                 }
             }
-            return outc;
+            half4 falling = image.eval(from) * half(clamp(1.0 - least, 0.0, 1.0));
+            return falling + image.eval(p) * half(still) * (1.0 - falling.a);
         }
     """
 

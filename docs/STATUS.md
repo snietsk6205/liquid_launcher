@@ -29,7 +29,8 @@ Dropped on 2026-12-24: a cheaper glass, the clock behind the picture's subject, 
 
 - **Smoothness**: see the numbers below. Home and the drawer's letters are the worst places.
 - **Every option in Settings**: search rows, the blur of a folder, widget padding and calendar rows have none yet.
-- **The freeze when the launcher comes back** (up to 795 ms after the screen was off, 0.20.0): cause not found.
+- **The freeze when the launcher comes back** (up to 795 ms after the screen was off, 0.20.0): likely the
+  wallpaper being sent to the graphics chip again; 0.21.0 keeps it there (D248). To check in the next phone log.
 - **Leaving recents**: the hand-over fades in, the waits before it were not shortened.
 - **From a video wallpaper to a picture**: 599 ms longest frame.
 - **The keyboard's hidden pictures**: WM Keyboard needs "All files access" to read them; not confirmed.

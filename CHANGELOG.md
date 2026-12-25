@@ -40,6 +40,9 @@ Versions marked *not published on its own* were built but came to the phone insi
 - The Slices picker, and the sand transition, are drawn in a lighter way that should be smoother.
 
 ### Fixed
+- The Shatter transition could stand still for more than a second.
+- The freeze when you come back after the screen was off should be shorter: the wallpaper now stays in the graphics chip's
+  memory.
 - Folders and colours in the Slices picker's Filter could be empty.
 - A folder the launcher may not read was tried and written to the debug log again and again.
 - The study circle in the pill was always empty; it now fills as the day's study time passes.
