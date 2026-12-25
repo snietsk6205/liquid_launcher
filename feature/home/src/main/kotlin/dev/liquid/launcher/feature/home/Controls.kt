@@ -15,9 +15,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -391,6 +393,52 @@ internal fun Modifier.themePress(interaction: androidx.compose.foundation.intera
         theme != null && bloom == null && look.squish -> base.squishOn(interaction)
         else -> base
     }
+}
+
+/**
+ * 0.21.0 (D242): a slider in the theme: a groove filled up to the knob in the theme's chosen colour, and a knob in the text's
+ * colour with the outline of its tool buttons. Without a theme, in [accent]. [ink] is the text colour around it.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun ThemeSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    accent: Color,
+    ink: Color,
+    modifier: Modifier = Modifier,
+) {
+    val env = LocalControls.current
+    val theme = env?.theme
+    val interaction = remember { MutableInteractionSource() }
+    val dragged by interaction.collectIsDraggedAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val held = dragged || pressed
+    val filled = theme?.chip?.let { Color(it.active).copy(alpha = 1f) } ?: accent
+    val grow by animateFloatAsState(if (held) 1.18f else 1f, spring(dampingRatio = 0.6f, stiffness = MotionScale.stiffness(900f)), label = "knob")
+    androidx.compose.material3.Slider(
+        value = value, onValueChange = onValueChange, onValueChangeFinished = onValueChangeFinished,
+        valueRange = valueRange, steps = steps, interactionSource = interaction, modifier = modifier,
+        thumb = {
+            // In the text's colour, ringed in the chosen one: seen on any sheet, whatever the theme's tool buttons look like.
+            val shape = theme?.let { themeOutline(it.tool.shape, if (it.tool.shape == "ROUNDED") it.tool.cornerDp.coerceIn(4, 13) else it.tool.cornerDp) } ?: androidx.compose.foundation.shape.CircleShape
+            val face = Modifier.background(filled, shape).padding(4.dp).background(ink, shape)
+            Box(Modifier.size(26.dp).graphicsLayer { scaleX = grow; scaleY = grow }.then(face))
+        },
+        track = {
+            val at = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
+            Box(
+                Modifier.fillMaxWidth().height(10.dp).drawBehind {
+                    val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                    drawRoundRect(ink.copy(alpha = 0.18f), cornerRadius = r)
+                    drawRoundRect(filled, size = androidx.compose.ui.geometry.Size((size.width * at).coerceAtLeast(size.height), size.height), cornerRadius = r)
+                },
+            )
+        },
+    )
 }
 
 internal val LocalControls = staticCompositionLocalOf<ControlEnv?> { null }

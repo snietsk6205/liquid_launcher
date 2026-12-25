@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,9 +41,12 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -122,16 +126,42 @@ internal fun WallpaperImage(
     )
 }
 
+/**
+ * 0.21.0 (D248): [image] kept in the graphics chip's own memory once it has rested on screen for a while. Android empties
+ * its picture cache while the screen is off, and the first frame back then had to send the wallpaper and its blurred
+ * copies (some 10 MB each) again: the phone's log had 300 to 800 ms for that frame. Only the resting wallpaper: the copy waits
+ * until a change is over, and whatever reads the pixels keeps the original.
+ */
+@Composable
+internal fun restingInGpu(image: ImageBitmap?, busy: () -> Boolean): ImageBitmap? {
+    val kept by produceState<Pair<ImageBitmap, ImageBitmap>?>(null, image) {
+        value = null
+        val source = image ?: return@produceState
+        do kotlinx.coroutines.delay(1500) while (busy())
+        val copy = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val bitmap = source.asAndroidBitmap()
+            if (bitmap.config == android.graphics.Bitmap.Config.HARDWARE || bitmap.isRecycled) null
+            else runCatching { bitmap.copy(android.graphics.Bitmap.Config.HARDWARE, false) }.getOrNull()
+        } ?: return@produceState
+        value = source to copy.asImageBitmap()
+    }
+    return kept?.takeIf { it.first === image }?.second ?: image
+}
+
 /** The picture of the old screen leaving over the new one (layout or wallpaper change; styles in [WallpaperTransitions]). */
 @Composable
 internal fun TransitionOverlay(controller: HomeController, style: String) {
     val shot = controller.transitionShot ?: return
-    // 0.18.0 (Phase 5): sand draws its own grains over the picture it cuts away.
-    if (style == "sand") {
-        val pattern = remember { controller.data.settings.get(LauncherSettings.WallpaperSandPattern) }
-        SandTransition(shot, { controller.transitionProgress.value }, pattern)
+    // 0.21.0 (D240): a scene is drawn by the home screen itself, from pictures of both screens; here it only takes the
+    // touches: a tap skips to the end.
+    if (controller.transitionScene != null) {
+        androidx.compose.foundation.layout.Spacer(
+            Modifier.fillMaxSize().pointerInput(controller) { detectTapGestures(onPress = { controller.skipTransition() }) },
+        )
         return
     }
+    // The picture of the new screen is being taken: this one is not in it (the home screen draws it over).
+    if (controller.capturingNext) return
     Image(
         bitmap = shot,
         contentDescription = null,
@@ -175,7 +205,7 @@ internal fun WallpaperStrip(
             .take(showFolders.second)
     }
     LaunchedEffect(Unit) {
-        if (showFolders.first) Wallpapers.layoutFolders(controller.data).forEach { controller.data.wallpapers.readFolder(it) }
+        if (showFolders.first) controller.data.wallpapers.refreshFolders(Wallpapers.layoutFolders(controller.data))
     }
     val color = sheetContentColor(glass, lightBackground)
     val appear = remember { Animatable(0f) }

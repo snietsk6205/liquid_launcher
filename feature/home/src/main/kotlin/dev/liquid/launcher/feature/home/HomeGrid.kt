@@ -38,6 +38,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.text.TextStyle
@@ -181,11 +182,22 @@ private fun ItemView(item: HomeItem, pageIndex: Int, env: PageEnv, controller: H
     // Each item its own phase and a slightly different pace, so the page shivers rather than swings (0.9.4, P9).
     val phase = remember(item.id) { (item.id.hashCode() and 0xFFFF) / 65535f * 6.2832f }
     val pace = remember(item.id) { 2.4f + ((item.id.hashCode() ushr 16) and 0xFF) / 255f * 0.5f }
+    val pose = remember { ArrivalPose() }
     val base = Modifier
         .fillMaxSize()
         .onPlaced { holder.value = it }
         .graphicsLayer {
             alpha = if (beingDragged) 0f else 1f
+            // 0.21.0 (D245): flying in after an unlock, each from its own place on the page.
+            val arriving = controller.arrival.floatValue
+            if (arriving >= 0f && env.interactive && !beingDragged) {
+                val me = holder.value?.takeIf { it.isAttached }
+                val board = me?.parentLayoutCoordinates
+                if (me != null && board != null) {
+                    pose.set(controller.arrivalStyle, arriving, true, me.positionInParent().let { androidx.compose.ui.geometry.Rect(it, Size(me.size.width.toFloat(), me.size.height.toFloat())) }, androidx.compose.ui.geometry.Rect(Offset.Zero, Size(board.size.width.toFloat(), board.size.height.toFloat())), density)
+                    wear(pose)
+                }
+            }
             if (wobbling) {
                 val t = EditWobble.time.floatValue
                 val big = (64.dp.toPx() / size.minDimension.coerceAtLeast(1f)).coerceIn(0.15f, 1f)

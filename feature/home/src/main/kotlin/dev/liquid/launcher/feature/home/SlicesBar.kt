@@ -25,19 +25,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick as onClickAction
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.liquid.launcher.core.data.ColourFamily
 import dev.liquid.launcher.core.data.PictureKind
+import dev.liquid.launcher.core.data.RememberedImage
 import dev.liquid.launcher.core.data.WallpaperItem
 import dev.liquid.launcher.core.data.WallpaperLibraryOps
 import dev.liquid.launcher.core.designsystem.LauncherIcon
@@ -54,7 +62,7 @@ import dev.liquid.launcher.core.designsystem.LauncherIcons
  * 0.20.0 (D237): the Slices picker's controls: one bar under the slices (Recent, Filter, Shuffle, Library, Adjust) and
  * the filter's panel. Nothing here reads the controller, so the picture tests draw it alone.
  *
- * A dark tint, not live glass: the strip moves right behind it, and on the phone the full glass had 12 % of its frames
+ * 0.21.0 (D242): in the Theme lab's colours, outlines, materials and font. A solid tint, not live glass: the strip moves right behind it, and on the phone the full glass had 12 % of its frames
  * late where the tint had none (diagnostics of 2026-12-24).
  */
 
@@ -85,8 +93,9 @@ internal data class SliceFilter(val show: SliceShow = SliceShow.ALL, val colour:
         return WallpaperLibraryOps.filtered(from, colour, null, kind)
     }
 
-    /** Pictures of linked folders are not described (no colour, not known as videos), so only these two show them. */
-    val folders: Boolean get() = colour == null && (show == SliceShow.ALL || show == SliceShow.FOLDERS)
+    /** The linked folders' pictures this filter keeps: with "All" and "Folders", in its colour (known since 0.21.0). */
+    fun folder(image: RememberedImage): Boolean =
+        (show == SliceShow.ALL || show == SliceShow.FOLDERS) && (colour == null || image.colour?.let { WallpaperLibraryOps.familyOf(it) } == colour)
 }
 
 internal enum class SlicesPanel { FILTER, ADJUST }
@@ -97,9 +106,112 @@ private val BarTint = Color.Black.copy(alpha = 0.72f)
 private val PanelTint = Color.Black.copy(alpha = 0.88f)
 private val PanelEdge = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.08f)))
 
-/** The bar and the panels: black at 72 % or more (white text over 4.5:1 on any picture) with a lit top edge. */
-internal fun Modifier.slicesSurface(shape: Shape, panel: Boolean = false): Modifier =
-    clip(shape).background(if (panel) PanelTint else BarTint, shape).border(1.dp, PanelEdge, shape)
+/** How solid a theme's colour is made here: nothing behind it is blurred, and any picture can be there. */
+private const val ThemedBar = 0.9f
+private const val ThemedPanel = 0.95f
+
+/** 0.21.0 (D242): the colour of text and icons on the picker's bar and panels, from the theme; white without one. */
+internal val LocalSlicesInk = androidx.compose.runtime.compositionLocalOf { Color.White }
+
+/** The surface of the bar or a panel: how it is drawn, its outline, and the colour that reads on it. */
+internal class SlicesSurface(val modifier: Modifier, val shape: Shape, val ink: Color)
+
+/**
+ * 0.21.0 (D242): the bar as the theme's pills and the panels as its sheets (the Theme lab's colours, gradient, material,
+ * picture, outline and border), made solid instead of frosted: the strip moves right behind them. Without a theme,
+ * black at 72 % or more (white text over 4.5:1 on any picture) with a lit top edge.
+ */
+@Composable
+internal fun slicesSurface(panel: Boolean): SlicesSurface {
+    val fallback = RoundedCornerShape(if (panel) 28.dp else 34.dp)
+    val theme = currentTheme
+    if (theme == null) {
+        return SlicesSurface(Modifier.clip(fallback).background(if (panel) PanelTint else BarTint, fallback).border(1.dp, PanelEdge, fallback), fallback, Color.White)
+    }
+    val accent = HomeTheme.accent
+    val board = theme.board
+    val space = theme.space
+    if (panel && board != null) {
+        // Never narrower than a sheet's own corners, so chips stay inside them.
+        val shape = themeOutline(board.shape, board.cornerDp.coerceIn(0, 34))
+        val fill = Color(board.background).let { it.copy(alpha = maxOf(it.alpha, ThemedPanel)) }
+        val ink = readsOn(Color(board.text), fill)
+        val modifier = Modifier
+            .clip(shape)
+            .themedFace(theme, fill, ink, accent, shape)
+            .then(board.gradient?.let { g -> Modifier.boardGradient(g, shape) } ?: Modifier)
+            .boardPicture(shape)
+            .border(1.dp, ink.copy(alpha = 0.14f), shape)
+        return SlicesSurface(modifier, shape, ink)
+    }
+    val kind = if (panel) theme.card ?: theme.button else space ?: theme.button
+    val shape = themeOutline(kind.shape, if (panel) kind.cornerDp.coerceIn(0, 34) else kind.cornerDp)
+    val fill = Color(kind.fill).let { it.copy(alpha = maxOf(it.alpha, ThemedBar)) }
+    val ink = readsOn(Color(kind.text), fill)
+    var modifier = Modifier.clip(shape).themedFace(theme, fill, ink, accent, shape)
+    val border = kind.border
+    modifier = if (border != null && kind.borderWidthDp > 0.01f) modifier.border(kind.borderWidthDp.dp, Color(border), shape)
+    else modifier.border(1.dp, ink.copy(alpha = 0.14f), shape)
+    return SlicesSurface(modifier, shape, ink)
+}
+
+/** A button of the bar: the bar's own outline, 6 dp further in, so it never sticks out of a round end. */
+private fun slicesItemShape(theme: dev.liquid.launcher.core.data.LiquidTheme): Shape =
+    (theme.space ?: theme.button).let { themeOutline(it.shape, (it.cornerDp.coerceAtMost(34) - 6).coerceAtLeast(0)) }
+
+/** [fill] with the grain and edge of the theme's material (paper, metal, ink…), flat: a bar has no key's skirt under it. */
+private fun Modifier.themedFace(theme: dev.liquid.launcher.core.data.LiquidTheme, fill: Color, ink: Color, accent: Color, shape: Shape): Modifier {
+    val material = theme.material?.takeIf { !it.plain }?.copy(bevelDp = 0f, topInsetDp = 0f, softShadow = 0f) ?: return background(fill)
+    // The paper is drawn once and kept: the bar is drawn again on every frame the strip moves.
+    return drawWithCache { onDrawBehind { drawMaterialFace(material, fill, ink, accent, shape, 0f) } }
+}
+
+private fun contrast(a: Color, b: Color): Float {
+    val x = a.luminance() + 0.05f
+    val y = b.luminance() + 0.05f
+    return if (x > y) x / y else y / x
+}
+
+/**
+ * The controls of the bar and its panels: the theme's, but where its chosen chip is nearly the colour of the sheet it would
+ * lie on (dark on dark, the default theme: on the wallpaper it stands out by its glass), it takes the accent, so what is
+ * chosen and how far a slider is can be seen.
+ */
+@Composable
+internal fun slicesControls(accent: Color): ControlEnv? {
+    val env = LocalControls.current
+    val theme = env?.theme ?: return env
+    return remember(env, accent) {
+        val under = listOfNotNull(theme.board?.background, (theme.space ?: theme.button).fill).map { Color(it).copy(alpha = 1f) }
+        val active = Color(theme.chip.active).copy(alpha = 1f)
+        if (under.all { contrast(active, it) >= 1.6f }) return@remember env
+        val on = accent.copy(alpha = 1f)
+        ControlEnv(env.look, env.glass, env.backdrop, env.redraw, theme.copy(chip = theme.chip.copy(active = on.toArgb().toLong() and 0xFFFFFFFFL, activeText = readsOn(Color.White, on).toArgb().toLong() and 0xFFFFFFFFL)))
+    }
+}
+
+/** The theme's own text colour where it reads on [fill], else near-black or white. */
+internal fun readsOn(text: Color, fill: Color): Color {
+    val solid = fill.copy(alpha = 1f)
+    val own = text.copy(alpha = 1f)
+    if (contrast(own, solid) >= 4.5f) return own
+    val dark = Color(0xFF16181C)
+    return if (contrast(dark, solid) > contrast(Color.White, solid)) dark else Color.White
+}
+
+/** The sides of a scrolling row fade out where there is more to see, so chips are never cut off hard. */
+internal fun Modifier.fadeSides(state: androidx.compose.foundation.ScrollState, width: androidx.compose.ui.unit.Dp = 22.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val w = width.toPx()
+        val left = (state.value / w).coerceIn(0f, 1f)
+        val right = ((state.maxValue - state.value) / w).coerceIn(0f, 1f)
+        if (left > 0f) drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 1f - left), Color.Black), endX = w), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        if (right > 0f) {
+            drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Black.copy(alpha = 1f - right)), startX = size.width - w, endX = size.width), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        }
+    }
 
 internal val SlicesBarHeight = 68.dp
 
@@ -115,8 +227,9 @@ internal fun SlicesBar(
     onAdjust: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier.widthIn(max = 420.dp).fillMaxWidth().height(SlicesBarHeight).slicesSurface(RoundedCornerShape(34.dp)).padding(6.dp),
+    val surface = slicesSurface(panel = false)
+    CompositionLocalProvider(LocalSlicesInk provides surface.ink) { Row(
+        modifier.widthIn(max = 420.dp).fillMaxWidth().height(SlicesBarHeight).then(surface.modifier).padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         val recent = filter.show == SliceShow.RECENT
@@ -131,7 +244,7 @@ internal fun SlicesBar(
         BarItem(LauncherIcons.Shuffle, "Shuffle", "Shuffle", false, accent, item, onClick = onShuffle)
         BarItem(LauncherIcons.Image, "Library", "Library and more", false, accent, item, onClick = onLibrary)
         BarItem(LauncherIcons.Tune, "Adjust", "Slices settings: sizes, place, blur and what a tap does", panel == SlicesPanel.ADJUST, accent, item, onClick = onAdjust)
-    }
+    } }
 }
 
 @Composable
@@ -145,14 +258,21 @@ private fun BarItem(
     mark: ColourFamily? = null,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(28.dp)
     val interaction = remember { MutableInteractionSource() }
+    val env = LocalControls.current
+    val theme = env?.theme
+    // 0.21.0: on, it is the theme's chosen chip, as a tag in the drawer; off, only its icon and name.
+    val chip = if (theme != null && on) themedSurface(env, theme, theme.chip, themeShape(theme.chip), ControlEmphasis.Selected, null, false, slicesItemShape(theme)) else null
+    val shape: Shape = if (theme != null) slicesItemShape(theme) else RoundedCornerShape(28.dp)
+    val ink = chip?.content ?: LocalSlicesInk.current
     Column(
         modifier
             .height(SlicesBarHeight - 12.dp)
+            .themePress(interaction, theme, env?.look ?: ControlLook())
+            .then(chip?.modifier ?: Modifier)
             .clip(shape)
-            .background(if (on) accent.copy(alpha = 0.55f) else Color.Transparent, shape)
-            .clickable(interaction, androidx.compose.material3.ripple(color = Color.White), onClick = onClick)
+            .background(if (on && theme == null) accent.copy(alpha = 0.55f) else Color.Transparent, shape)
+            .clickable(interaction, androidx.compose.material3.ripple(color = ink), onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = description
                 role = Role.Button
@@ -163,13 +283,13 @@ private fun BarItem(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box {
-            LauncherIcon(icon, contentDescription = null, tint = Color.White, size = 22.dp)
+            LauncherIcon(icon, contentDescription = null, tint = ink, size = 22.dp)
             // The colour being shown, as a small dot on the icon.
             if (mark != null) {
                 Box(Modifier.align(Alignment.TopEnd).size(9.dp).background(Color(mark.swatch), CircleShape).border(1.dp, Color.White, CircleShape))
             }
         }
-        SlicesText(label, 11, if (on) FontWeight.SemiBold else FontWeight.Medium)
+        SlicesText(label, 11, if (on) FontWeight.SemiBold else FontWeight.Medium, ink)
     }
 }
 
@@ -222,10 +342,10 @@ internal fun ColumnScope.SlicesFilterPanel(
                                 onClickAction { onChange(filter.copy(colour = if (on) null else c)); true }
                             }
                             .padding(5.dp)
-                            .border(2.5.dp, if (on) Color.White else Color.Transparent, CircleShape)
+                            .border(2.5.dp, if (on) LocalSlicesInk.current else Color.Transparent, CircleShape)
                             .padding(5.dp)
                             .background(Color(c.swatch), CircleShape)
-                            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
+                            .border(1.dp, LocalSlicesInk.current.copy(alpha = 0.35f), CircleShape),
                     )
                 }
             }
@@ -235,6 +355,19 @@ internal fun ColumnScope.SlicesFilterPanel(
 
 @Composable
 internal fun SlicesChip(label: String, on: Boolean, accent: Color, description: String? = null, onClick: () -> Unit) {
+    if (LocalControls.current?.theme != null) {
+        // 0.21.0 (D242): the Theme lab's chip, in a row 48 dp high so it is as easy to hit.
+        Box(
+            Modifier.heightIn(min = 48.dp).semantics(mergeDescendants = true) { }.clearAndSetSemantics {
+                contentDescription = description ?: label
+                role = Role.RadioButton
+                selected = on
+                onClickAction { onClick(); true }
+            },
+            contentAlignment = Alignment.Center,
+        ) { ThemeChip(label, on, height = 40.dp, onClick = onClick) }
+        return
+    }
     Box(
         Modifier
             .heightIn(min = 48.dp)
@@ -255,13 +388,15 @@ internal fun SlicesChip(label: String, on: Boolean, accent: Color, description: 
 }
 
 @Composable
-internal fun SlicesText(text: String, size: Int, weight: FontWeight = FontWeight.Normal, color: Color = Color.White) {
+internal fun SlicesText(text: String, size: Int, weight: FontWeight = FontWeight.Normal, color: Color = LocalSlicesInk.current) {
+    val theme = currentTheme
     Text(
         text,
         style = TextStyle(
-            fontFamily = HomeTheme.font, color = color, fontSize = size.sp, fontWeight = weight,
-            // A soft shadow keeps white text legible over a bright picture.
-            shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 6f),
+            fontFamily = theme?.fontId?.takeIf { it.isNotBlank() }?.let { HomeTheme.fontFor(it) } ?: HomeTheme.font,
+            color = color, fontSize = (size * (theme?.fontScale ?: 1f)).sp, fontWeight = if (theme?.boldLabels == true) FontWeight.Bold else weight,
+            // A soft shadow keeps light text legible over a bright picture; dark text sits on a light, solid bar.
+            shadow = if (color.luminance() > 0.5f) androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.6f), blurRadius = 6f) else null,
         ),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

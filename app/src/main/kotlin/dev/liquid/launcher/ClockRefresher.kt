@@ -66,8 +66,11 @@ internal class ClockRefresher(private val context: Context) {
 
     /** Before the first frame after the screen comes back: the clocks never draw an old minute first. */
     fun onStart() {
-        started = true
+        // Not on screen yet: an old minute was never seen, so it is not logged as one (0.21.0).
         refresh("the launcher starting")
+        started = true
+        handler.removeCallbacks(backup)
+        handler.postDelayed(backup, WallClock.untilNextMinute(System.currentTimeMillis()))
     }
 
     fun onResume() = refresh("the launcher resuming")
@@ -78,7 +81,7 @@ internal class ClockRefresher(private val context: Context) {
     }
 
     private fun refresh(reason: String, force: Boolean = false) {
-        WallClock.refresh(reason, force = force, visible = power?.isInteractive != false)
+        WallClock.refresh(reason, force = force, visible = started && power?.isInteractive != false)
         // Each refresh aims the backup at the start of the next minute again.
         handler.removeCallbacks(backup)
         if (started) handler.postDelayed(backup, WallClock.untilNextMinute(System.currentTimeMillis()))

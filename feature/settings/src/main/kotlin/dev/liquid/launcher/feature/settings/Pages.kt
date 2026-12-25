@@ -68,6 +68,7 @@ internal val LocalRowContext = staticCompositionLocalOf { RowContext(null, false
 /** One entry of the first screen: its pages, and the screens that belong to it. */
 @Composable
 internal fun EntryScreen(store: SettingsStore, wallpaper: WallpaperStore, entry: SettingsEntry, open: (Screen) -> Unit, onBack: () -> Unit) {
+    val values by store.values.collectAsStateCompat()
     ScreenScaffold(title = entry.title, onBack = onBack) {
         BodyText(entry.summary, Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
         // 0.15.0 (D191): the pages as one group of cards, each with its icon in the entry's hue (its tile flies into the
@@ -86,11 +87,12 @@ internal fun EntryScreen(store: SettingsStore, wallpaper: WallpaperStore, entry:
                 else -> Unit
             }
             for (surface in SettingsMap.surfacesOf(entry)) {
-                val count = SettingsMap.settingsOf(surface).size
+                // 0.21.0 (D244): what is yours on it, not how many options it has.
+                val changed = remember(values, surface.id) { SettingsMap.settingsOf(surface).count { store.isChanged(it, values) } }
                 Box(Modifier.staggerIn(row++)) {
                     NavRow(
                         surface.title, surface.summary,
-                        icon = surfaceIcon(surface.id, entry), value = if (count > 0) "$count" else null, flightKey = "page:${surface.id}",
+                        icon = surfaceIcon(surface.id, entry), value = if (changed > 0) "$changed changed" else null, flightKey = "page:${surface.id}",
                     ) { open(Screen.Page(surface.id)) }
                 }
             }
@@ -144,6 +146,7 @@ private val editorTabs: Map<String, Set<SettingsTab>> = mapOf(
     "animations" to setOf(SettingsTab.LOOK),
     "restart" to setOf(SettingsTab.BEHAVIOUR),
     "slices" to setOf(SettingsTab.BEHAVIOUR),
+    "transitions" to setOf(SettingsTab.LOOK),
 )
 
 @Composable
@@ -209,6 +212,8 @@ private fun PageEditors(surface: String, tab: SettingsTab, store: SettingsStore,
         "layouts" to SettingsTab.LAYOUT -> LayoutsAndBackupEditor()
         "backup" to SettingsTab.BEHAVIOUR -> BackupEditor(store)
         "backup" to SettingsTab.MORE -> ClaudeEditor(store)
+        // 0.21.0 (D244): each transition as a small picture of itself.
+        "transitions" to SettingsTab.LOOK -> TransitionsEditor(store)
         // 0.19.0 (D233): the transitions a tap plays in order or shuffled.
         "slices" to SettingsTab.BEHAVIOUR -> SlicesTransitionsEditor(store)
         // 0.19.0 (D232): try it now, and when the last restart was (the debug log has each one).
@@ -239,7 +244,8 @@ internal fun PageScreen(store: SettingsStore, surfaceId: String, startTab: Setti
     }
     var tab by rememberSaveable(surfaceId) { mutableStateOf(startTab?.takeIf { it in tabs } ?: tabs.first()) }
     val values by store.values.collectAsStateCompat()
-    val preview = SettingsPreviews.provider?.let { p -> previewSection(surface.id, tab)?.let { id -> p to id } }
+    val stage = surface.id in stagePages
+    val preview = SettingsPreviews.provider?.takeIf { !stage }?.let { p -> previewSection(surface.id, tab)?.let { id -> p to id } }
     val scroll = rememberScrollState()
 
     // 0.15.0 (D191): the heading folds away as the options scroll (the preview stays).
@@ -251,7 +257,7 @@ internal fun PageScreen(store: SettingsStore, surfaceId: String, startTab: Setti
     LaunchedEffect(settled) { if (settled) previewOn = true }
     val previewIn by androidx.compose.animation.core.animateFloatAsState(if (previewOn) 1f else 0f, androidx.compose.animation.core.tween(220), label = "previewIn")
     ScreenScaffold(title = surface.title, onBack = onBack, scroll = false, headerScroll = scroll) {
-        if (preview != null) {
+        if (preview != null || stage) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 shape = RoundedCornerShape(24.dp),
@@ -261,7 +267,7 @@ internal fun PageScreen(store: SettingsStore, surfaceId: String, startTab: Setti
                     .padding(horizontal = 16.dp, vertical = 4.dp),
             ) {
                 Box(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp)).graphicsLayer { alpha = previewIn }) {
-                    if (previewOn) preview.first(preview.second)
+                    if (previewOn) { if (preview != null) preview.first(preview.second) else PageStage(surface.id, store) }
                 }
             }
         }
@@ -313,28 +319,30 @@ private fun TabBody(
     ) {
         if (tab == tabs.first()) {
             BodyText(
-                surface.summary + ". Hold an option to reset it, explain it or copy its id; a dot marks what you changed.",
+                surface.summary,
                 Modifier.padding(horizontal = 24.dp, vertical = 6.dp),
             )
         }
         PageEditors(surface.id, tab, store, open)
         // What most changes are about first; the fine tuning waits under "Advanced", open when it holds the
         // option search led to or something changed.
-        val (advanced, basic) = settings.partition { LauncherSettings.isAdvanced(it) }
-        if (basic.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
+        val (advanced, basic) = settings.filter { it.key !in drawnByEditor }.partition { LauncherSettings.isAdvanced(it) }
+        // 0.21.0 (D244): a long tab reads by topic, each under its heading.
+        var row = 0
+        for ((topic, options) in remember(surface.id, tab) { SettingsMap.grouped(surface, basic) }) {
+            if (topic != null) SectionHeader(topic) else Spacer(Modifier.height(6.dp))
             GroupCards {
-                basic.forEachIndexed { i, it -> Box(Modifier.staggerIn(i)) { PageRow(it, store, highlight) { y -> target = y } } }
+                for (option in options) Box(Modifier.staggerIn(row++)) { PageRow(option, store, highlight) { y -> target = y } }
             }
         }
         if (advanced.isNotEmpty()) {
             var expanded by remember(surface.id, tab) {
                 mutableStateOf(basic.isEmpty() || advanced.any { store.isChanged(it, values) || it.key == highlight })
             }
-            SectionHeader("Advanced")
+            SectionHeader("Fine tuning")
             GroupCards {
                 FoldRow(
-                    if (expanded) "Fine tuning" else "${advanced.size} more",
+                    if (expanded) "Show less" else "${advanced.size} more",
                     if (expanded) "The defaults are chosen to work" else advanced.take(3).joinToString(", ") { it.title } + if (advanced.size > 3) "…" else "",
                     expanded,
                 ) { expanded = !expanded }
@@ -346,6 +354,9 @@ private fun TabBody(
                 onClick = { settings.forEach { store.reset(it) } },
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
             ) { Text("Reset ${tab.title}") }
+        }
+        if (settings.isNotEmpty()) {
+            BodyText("Hold an option to reset it or to read more about it. A dot marks what you changed.", Modifier.padding(horizontal = 24.dp, vertical = 14.dp))
         }
     }
 }

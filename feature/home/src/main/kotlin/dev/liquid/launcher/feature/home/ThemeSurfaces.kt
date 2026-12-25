@@ -144,23 +144,25 @@ internal fun Modifier.sheetSurface(
         clip(outline).background(fill.copy(alpha = max(fill.alpha, frost.fallbackOpacity)))
     }
     board.gradient?.let { g ->
-        val colors = g.colors.map { hueShift(Color(it), turns) }
-        val angle = g.angleDeg + if (theme.animation == "FLOW") phase * 360f else 0f
-        m = m.drawBehind {
-            val rad = Math.toRadians(angle.toDouble())
-            val dx = kotlin.math.cos(rad).toFloat()
-            val dy = kotlin.math.sin(rad).toFloat()
-            val half = (kotlin.math.abs(dx) * size.width + kotlin.math.abs(dy) * size.height) / 2f
-            val c = Offset(size.width / 2f, size.height / 2f)
-            val brush = when (g.type.uppercase()) {
-                "RADIAL" -> Brush.radialGradient(colors, c)
-                "SWEEP" -> Brush.sweepGradient(colors, c)
-                else -> Brush.linearGradient(colors, c - Offset(dx * half, dy * half), c + Offset(dx * half, dy * half))
-            }
-            drawPath(outlinePath(outline), brush)
-        }
+        m = m.boardGradient(g, outline, if (theme.animation == "FLOW") phase * 360f else 0f, turns)
     }
     return m
+}
+
+/** The board's gradient over its colour, turned by [flow] degrees and [turns] of hue (the theme's animation). */
+internal fun Modifier.boardGradient(g: dev.liquid.launcher.core.data.ThemeGradient, outline: Shape, flow: Float = 0f, turns: Float = 0f): Modifier = drawBehind {
+    val colors = g.colors.map { hueShift(Color(it), turns) }
+    val rad = Math.toRadians((g.angleDeg + flow).toDouble())
+    val dx = kotlin.math.cos(rad).toFloat()
+    val dy = kotlin.math.sin(rad).toFloat()
+    val half = (kotlin.math.abs(dx) * size.width + kotlin.math.abs(dy) * size.height) / 2f
+    val c = Offset(size.width / 2f, size.height / 2f)
+    val brush = when (g.type.uppercase()) {
+        "RADIAL" -> Brush.radialGradient(colors, c)
+        "SWEEP" -> Brush.sweepGradient(colors, c)
+        else -> Brush.linearGradient(colors, c - Offset(dx * half, dy * half), c + Offset(dx * half, dy * half))
+    }
+    drawPath(outlinePath(outline), brush)
 }
 
 /**

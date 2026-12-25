@@ -3,6 +3,9 @@ package dev.liquid.launcher.feature.home
 import androidx.compose.ui.graphics.asImageBitmap
 
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.unit.IntSize
 
 import android.app.Activity
 import android.app.WallpaperColors
@@ -112,6 +115,8 @@ class HomeReturnState {
      * screen after a redirect (its window shows the system wallpaper behind it). 1 when it arrives at once.
      */
     val screen = mutableFloatStateOf(1f)
+    /** 0.21.0: ms into the icons' flight in after an unlock; negative while there is none. */
+    internal val arrival = mutableFloatStateOf(-1f)
     var tick by mutableIntStateOf(0)
         private set
     var homePresses by mutableIntStateOf(0)
@@ -121,7 +126,9 @@ class HomeReturnState {
      * Call before the first frame after the activity becomes visible again. Setting the
      * progress here, not in an effect, means no frame is drawn with the content fully visible.
      */
-    fun onReturn(animate: Boolean, wholeScreen: Boolean = false) {
+    fun onReturn(animate: Boolean, wholeScreen: Boolean = false, afterUnlock: Boolean = false) {
+        // 0.21.0 (D245): the icons fly in (Settings › Magic); set here so no frame shows them in place first.
+        arrival.floatValue = if (afterUnlock) 0f else -1f
         if (animate) progress.floatValue = 0f
         if (animate && wholeScreen) screen.floatValue = 0f
         tick++
@@ -409,6 +416,11 @@ private fun HomeScreenBody(
             if (studio.surface == "drawer") controller.openDrawer() else if (controller.drawer.value > 0f) controller.closeDrawer()
         }
     }
+    // 0.21.0 (D243): the pages leave while the Slices picker is open: only pictures and slices, and none of the widgets' glass
+    // is drawn behind the moving strip. Back before a transition takes its picture of the screen (CLOSE_MS).
+    val slicesCover = androidx.compose.animation.core.animateFloatAsState(
+        if (controller.wallpaperSlices) 1f else 0f, tween(MotionScale.ms(180)), label = "slicesCover",
+    )
     // The home screen sinks back a little behind the home menu and behind sheets that cover it
     // (Today, layouts, the widget list), so they read as layers of one space (0.7.0).
     val menuSink by androidx.compose.animation.core.animateFloatAsState(
@@ -427,6 +439,18 @@ private fun HomeScreenBody(
     val currentLayout by rememberUpdatedState(layout)
     controller.pager = rememberPagerState(initialPage = layout.defaultIndex) { currentLayout.pages.size.coerceAtLeast(1) }
 
+    // 0.21.0 (D245): Settings › Motion and feel › Magic.
+    val tiltDepth by store.derive { get(LauncherSettings.MagicTilt) / 100f }
+    SunOnWallpaper(controller)
+    if (live) {
+        TiltSensor(controller, tiltDepth > 0f)
+        val unlockMotion by store.derive { get(LauncherSettings.MagicUnlock) }
+        SideEffect { controller.arrival = returnState.arrival }
+        remember(unlockMotion, returnState.tick) {
+            controller.arrivalStyle = if (unlockMotion == "random") ArrivalMotion.entries.filter { it != ArrivalMotion.OFF && it != ArrivalMotion.FADE }.random() else ArrivalMotion.of(unlockMotion)
+        }
+        UnlockArrival(controller, returnState)
+    }
     if (live) {
         StatusBarIcons(lightBackground)
         val overlay by remember { derivedStateOf { controller.anyOverlay } }
@@ -523,6 +547,12 @@ private fun HomeScreenBody(
                     controller.askClaudeMode = returnState.searchAsk
                     if (!open) controller.openSearch()
                 }
+            }
+            // 0.21.0: Settings › Transitions › "Play it full screen": the one picked, on the home screen as it is; the emulator
+            // check asks for one by name ("tryTransition:inkwell").
+            returnState.request?.takeIf { it.startsWith("tryTransition") }?.let { asked ->
+                controller.closeAll(immediately = true)
+                controller.tryTransition(asked.substringAfter(':', "").takeIf { it in WallpaperTransitions.styles })
             }
             returnState.request = null
         }
@@ -687,7 +717,15 @@ private fun HomeScreenBody(
         androidx.compose.runtime.DisposableEffect(controller) {
             val check: () -> String? = { controller.busyForRestart() }
             RestartGate.busy = check
-            onDispose { if (RestartGate.busy === check) RestartGate.busy = null }
+            val close = {
+                controller.closeAll(immediately = true)
+                if (controller.editMode) controller.exitEdit()
+            }
+            RestartGate.close = close
+            onDispose {
+                if (RestartGate.busy === check) RestartGate.busy = null
+                if (RestartGate.close === close) RestartGate.close = null
+            }
         }
     }
     if (live) {
@@ -710,9 +748,14 @@ private fun HomeScreenBody(
             .then(if (touchFx != null) Modifier.touchFxDowns(touchFx).onGloballyPositioned { touchFx.root = it } else Modifier)
             .then(
                 if (live) Modifier.drawWithContent {
-                    if (capturing) {
+                    val scene = controller.transitionScene
+                    if (scene != null) {
+                        // 0.21.0 (D240): the change itself, from pictures; the home screen below is not drawn meanwhile.
+                        drawIntoCanvas { scene(it.nativeCanvas, size.width, size.height, controller.transitionProgress.value) }
+                    } else if (capturing) {
                         shotLayer.record { this@drawWithContent.drawContent() }
                         drawLayer(shotLayer)
+                        if (controller.capturingNext) controller.transitionShot?.let { drawImage(it, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt())) }
                     } else {
                         drawContent()
                     }
@@ -762,6 +805,7 @@ private fun HomeScreenBody(
             // While a picture is placed, or peeked at with a long press (0.16.0), the home screen draws it as it is.
             val placing = studio?.takeIf { it.drawsSource || it.drawsPeek }
             val shownWallpaper = placing?.let { if (it.drawsPeek) it.peekImage else it.sourceImage } ?: blurredWallpaper ?: image
+            val restingWallpaper = restingInGpu(shownWallpaper.takeIf { placing == null }) { controller.transitionShot != null }
             // The wallpaper takes part in the drawer transition (it drifts and grows a little).
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
@@ -774,12 +818,21 @@ private fun HomeScreenBody(
                         }
                         // A wallpaper or layout change: the new wallpaper settles in under the old picture (D103).
                         if (controller.transitionShot != null) with(WallpaperTransitions) { newWallpaperArriving(controller.transitionProgress.value, transitionStyle) }
+                        if (tiltDepth > 0f) {
+                            // Grown by what it can move, so an edge never shows.
+                            val reach = 20.dp.toPx() * tiltDepth
+                            val grow = 1f + 2.2f * reach / size.width.coerceAtLeast(1f)
+                            scaleX *= grow
+                            scaleY *= grow
+                            translationX -= controller.tilt.x.floatValue * reach
+                            translationY += controller.tilt.y.floatValue * reach
+                        }
                     }
                 }
             ) {
             if (shownWallpaper != null) {
                 WallpaperImage(
-                    image = shownWallpaper,
+                    image = restingWallpaper ?: shownWallpaper,
                     frame = if (placing != null) ({
                         if (placing.drawsPeek) placing.peekFrame(controller.screenWidth, controller.screenHeight)
                         else placing.frame(controller.screenWidth, controller.screenHeight)
@@ -828,7 +881,7 @@ private fun HomeScreenBody(
                         alpha = { studio.fadeAlpha.value },
                     )
                 }
-                val deep = deepWallpaper
+                val deep = restingInGpu(deepWallpaper) { controller.transitionShot != null }
                 if (deep != null && placing == null) {
                     WallpaperImage(
                         image = deep,
@@ -844,7 +897,7 @@ private fun HomeScreenBody(
                             val depth = deepBlurDp.coerceAtLeast(1).toFloat()
                             maxOf(p * motionShown.homeBlurDp / depth, searchP * searchBlurDp / depth)
                         },
-                        filter = { controller.windDownFilter() },
+                        filter = { controller.wallpaperFilter(1f) },
                     )
                 }
             }
@@ -888,7 +941,7 @@ private fun HomeScreenBody(
                         val back = returnState.progress.floatValue
                         // The drawer transition's share (fade, glide or sink), then everything else on top of it.
                         homeInDrawerTransition(p, motion)
-                        alpha *= back
+                        alpha *= back * (1f - slicesCover.value)
                         var scale = scaleX
                         if (settle == "scale") scale *= 0.94f + 0.06f * back
                         if (controller.editMode) scale *= 0.9f
@@ -923,6 +976,11 @@ private fun HomeScreenBody(
                         scaleY = scale
                         // A wallpaper or layout change: the new pages settle into place (D103).
                         if (controller.transitionShot != null) with(WallpaperTransitions) { newScreenArriving(controller.transitionProgress.value, transitionStyle) }
+                        if (tiltDepth > 0f) {
+                            // The icons float above the wallpaper: a little, the other way.
+                            translationX += controller.tilt.x.floatValue * 7.dp.toPx() * tiltDepth
+                            translationY -= controller.tilt.y.floatValue * 7.dp.toPx() * tiltDepth
+                        }
                     }
                     .then(if (live) swipes else Modifier)
                     .statusBarsPadding()
@@ -1031,11 +1089,12 @@ private fun HomeScreenBody(
                     .padding(horizontal = (grid.marginSideDp + 8).dp)
                     .graphicsLayer {
                         val p = controller.drawer.value
-                        alpha = (1f - p * 2f).coerceIn(0f, 1f) * (1f - controller.searchAmount * 2f).coerceIn(0f, 1f) * returnState.progress.floatValue
+                        alpha = (1f - p * 2f).coerceIn(0f, 1f) * (1f - controller.searchAmount * 2f).coerceIn(0f, 1f) * returnState.progress.floatValue * (1f - slicesCover.value)
                     },
             )
         }
 
+        if (live) ChargeEffect(controller)
         if (live) {
             StatusChips(contentColor, callbacks, Modifier.align(Alignment.TopCenter).statusBarsPadding())
         }

@@ -19,9 +19,9 @@ set -u
 
 PART=${1:-all}
 case "$PART" in
-  all)      BLOCKS="redirect settings drawer library bench study calendar index widget shaders restart speed" ;;
+  all)      BLOCKS="redirect settings drawer library scenes bench study calendar index widget shaders restart speed" ;;
   redirect) BLOCKS="redirect settings index widget shaders restart" ;;
-  drawer)   BLOCKS="drawer library bench" ;;
+  drawer)   BLOCKS="drawer library scenes bench" ;;
   study)    BLOCKS="study calendar speed" ;;
   restart15) BLOCKS="restart" ;;
   *) echo "smoke.sh: unknown part '$PART' (all, redirect, drawer, study or restart15)"; exit 2 ;;
@@ -504,7 +504,7 @@ fi
 blk_settings() {
 clear_anr
 section "7. Settings screens open"
-for screen in "" setup diagnostics log updates; do
+for screen in "" setup diagnostics log updates page:transitions page:magic; do
   # --activity-clear-task recreates the activity so the new start screen is used.
   if [ -z "$screen" ]; then
     adb shell am start --activity-clear-task -n "$SETTINGS_ACTIVITY" >/dev/null
@@ -514,7 +514,13 @@ for screen in "" setup diagnostics log updates; do
   if wait_top "SettingsActivity" 8; then pass "settings screen '${screen:-main}'"; else fail "settings screen '${screen:-main}'"; fi
   sleep 1.5
   clear_anr
-  adb exec-out screencap -p > "$OUT/04-settings-${screen:-main}.png" 2>/dev/null || true
+  screen_name=${screen#page:}
+  adb exec-out screencap -p > "$OUT/04-settings-${screen_name:-main}.png" 2>/dev/null || true
+  # 0.21.0: again once the previews and pictures of these have had time to come.
+  case "$screen" in ""|page:*)
+    sleep 5
+    adb exec-out screencap -p > "$OUT/04-settings-${screen_name:-main}-later.png" 2>/dev/null || true ;;
+  esac
   case "$screen" in
     "") texts 04-settings-main 12 ;;
     diagnostics) texts 04-settings-diagnostics 40 ;;
@@ -1343,10 +1349,11 @@ adb shell am start --activity-clear-task -n "$SETTINGS_ACTIVITY" --es screen pag
 wait_top "SettingsActivity" 8 || true
 # The page's preview runs its demo twice (about 9 s for the rail) and then rests: a screen that keeps moving
 # cannot be read by uiautomator ("could not get idle state"), which is why run 92 found no row here.
-wait_screen 14c-settings "Rail: short" 25 || true
-if tap_text 14c-settings "Rail: short"; then
-  wait_screen 14c-style "String: letters" 6 || true
-  tap_text 14c-style "String: letters" || note "the String choice was not found in the style dialog"
+# 0.21.0 (D244): the row shows the choice's name alone, and the sheet its name with what it does under it.
+wait_screen 14c-settings "Rail" 25 exact || true
+if tap_text 14c-settings "Rail" exact; then
+  wait_screen 14c-style "String" 6 exact || true
+  tap_text 14c-style "String" exact || note "the String choice was not found in the style dialog"
   sleep 1
 else
   note "the Letter index style row was not found; the areas check may not see the areas"
@@ -1542,16 +1549,21 @@ done
 tap_text 11b-lib "All" exact || true
 wait_screen 11b-all "Wallpaper 16" 6 || true
 # Down to the end of the list: two slow drags, so it moves as far as the finger and no further.
-POS=$(python3 ci/find_text.py "$OUT/11b-all.xml" "Wallpaper 5" bounds) || POS=""
-if [ -n "$POS" ]; then
-  set -- $POS
-  X=$(( ($1 + $3) / 2 )); Y1=$(( $4 - 10 )); Y0=$(( $2 - ($4 - $2) - 40 ))
-  [ "$Y0" -lt 100 ] && Y0=100
-  adb shell input swipe "$X" "$Y1" "$X" "$Y0" 900
-  sleep 0.6
-  adb shell input swipe "$X" "$Y1" "$X" "$Y0" 900
-fi
-wait_screen 11b-down "Wallpaper 16" 6 || true
+# Run 51698278983: a slow emulator dropped both drags and the list stood still; then once more, from where it is.
+for try in 1 2; do
+  POS=$(python3 ci/find_text.py "$OUT/11b-all.xml" "Wallpaper 5" bounds) || POS=""
+  if [ -n "$POS" ]; then
+    set -- $POS
+    X=$(( ($1 + $3) / 2 )); Y1=$(( $4 - 10 )); Y0=$(( $2 - ($4 - $2) - 40 ))
+    [ "$Y0" -lt 100 ] && Y0=100
+    adb shell input swipe "$X" "$Y1" "$X" "$Y0" 900
+    sleep 0.6
+    adb shell input swipe "$X" "$Y1" "$X" "$Y0" 900
+  fi
+  wait_screen 11b-down "Wallpaper 16" 6 || true
+  if on_screen 11b-down "Wallpaper 16"; then break; fi
+  note "the library's list did not move to its end (try $try)"
+done
 peek 11b-down
 # Several at once: Select, one picture, Favourite, Done.
 if tap_text 11b-down "Select" exact; then
@@ -1950,6 +1962,37 @@ else
   fail "the clock shows its date once \"Show the date\" is on"
   python3 ci/describe_ui.py "$OUT/18-home.xml" 30 | sed 's/^/        /'
 fi
+}
+
+# 0.21.0 (D240, D245): the transitions drawn from pictures of both screens play to their end, and the charger's effect plays.
+blk_scenes() {
+section "15b. Transitions from both screens, and plugging in"
+adb shell input keyevent KEYCODE_HOME
+sleep 1.5
+clear_anr
+local style
+for style in inkwell guides wall slatturn arcade cutout relay heart sand; do
+  adb shell am start -n "$HOME_ACTIVITY" --es dev.liquid.launcher.OPEN "tryTransition:$style" >/dev/null 2>&1
+  if [ "$style" = sand ]; then sleep 0.9; else sleep 2; fi
+  adb exec-out screencap -p > "$OUT/15b-$style.png" 2>/dev/null || true
+  # Sand is a second long here: several in a row, or its grains are missed.
+  if [ "$style" = sand ]; then for i in 3 4 5 6; do adb exec-out screencap -p > "$OUT/15b-sand-$i.png" 2>/dev/null || true; done; else
+    adb exec-out screencap -p > "$OUT/15b-$style-2.png" 2>/dev/null || true
+  fi
+  wait_log "Wallpaper switch (transition $style tried)" 12
+  if grep -q "Wallpaper switch (transition $style tried)" "$LOG" && ! grep -q "transition \"$style\" could not be made" "$LOG"; then
+    pass "transition $style plays to its end"
+  else
+    fail "transition $style plays to its end"
+    grep -E "transition \"?$style" "$LOG" | tail -3 | sed 's/^/        /'
+  fi
+done
+adb shell dumpsys battery unplug >/dev/null 2>&1
+sleep 1
+adb shell dumpsys battery set ac 1 >/dev/null 2>&1
+for i in 1 2 3; do adb exec-out screencap -p > "$OUT/15b-charger-$i.png" 2>/dev/null || true; done
+if grep -q "Magic: charger in" "$LOG"; then pass "plugging in plays on the home screen"; else note "no charger line: the emulator may not send the plug event"; fi
+adb shell dumpsys battery reset >/dev/null 2>&1
 }
 
 blk_shaders() {

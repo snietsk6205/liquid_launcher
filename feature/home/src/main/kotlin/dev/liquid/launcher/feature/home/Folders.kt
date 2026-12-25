@@ -152,7 +152,7 @@ internal fun FolderOverlay(
     grid: GridConfig,
 ) {
     val color = sheetContentColor(glass, lightBackground)
-    val shape = RoundedCornerShape(32.dp)
+    val shape = RoundedCornerShape(controller.folderConfig.cornerDp.dp)
     val appear = remember(folder.id) { Animatable(0f) }
     // 0.18.0 (Animations): how the folder opens (Grow: as before) and how its apps come in.
     val anim = Animations.current

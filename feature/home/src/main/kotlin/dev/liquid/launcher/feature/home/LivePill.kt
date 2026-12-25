@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -266,7 +267,8 @@ internal fun RowScope.LivePillItem(controller: HomeController, config: PillConfi
 private fun LiveFace(now: LiveNow?, color: Color, accent: Color, text: TextStyle, interactive: Boolean, covered: Boolean = false) {
     when (now) {
         null -> Box(Modifier.size(0.dp))
-        is LiveNow.Focus -> Row(verticalAlignment = Alignment.CenterVertically) {
+        // A layer of its own: the time counting down redraws itself, not the pill and its glass (0.21.0).
+        is LiveNow.Focus -> Row(Modifier.graphicsLayer { }, verticalAlignment = Alignment.CenterVertically) {
             // Every second in sight; by the minute while covered ([covered]), and at once again when uncovered.
             val clock by produceState(System.currentTimeMillis(), covered) {
                 value = System.currentTimeMillis()

@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -37,12 +39,12 @@ import dev.liquid.launcher.core.designsystem.liquidGlass
 import dev.liquid.launcher.core.settings.SettingsStore
 import dev.liquid.launcher.core.settings.LauncherSettings as S
 
-data class DockConfig(val enabled: Boolean, val slots: Int, val glass: Boolean, val labels: Boolean) {
-    /** Height the dock takes above the pill. */
-    val height: Dp get() = if (labels) 84.dp else 68.dp
+data class DockConfig(val enabled: Boolean, val slots: Int, val glass: Boolean, val labels: Boolean, val iconDp: Int = 50) {
+    /** Height the dock takes above the pill (0.21.0: with the icons' size). */
+    val height: Dp get() = (iconDp + if (labels) 34 else 18).dp
 }
 
-fun SettingsStore.dockConfig() = DockConfig(get(S.DockEnabled), get(S.DockSlots), get(S.DockBackground) == "glass", get(S.DockLabels))
+fun SettingsStore.dockConfig() = DockConfig(get(S.DockEnabled), get(S.DockSlots), get(S.DockBackground) == "glass", get(S.DockLabels), get(S.DockIconSize))
 
 /**
  * A row of apps that stays on every page. Apps are dropped onto it from the drawer, a page
@@ -103,7 +105,7 @@ internal fun Dock(
                                 .iconGestures({ holder.value }, appHandler(item, app, holder, controller), interactive),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            AppIcon(app, true, Modifier.size(50.dp), app.label)
+                            AppIcon(app, true, Modifier.widthIn(max = config.iconDp.dp).fillMaxWidth().aspectRatio(1f), app.label)
                             if (config.labels) {
                                 Text(
                                     app.label,

@@ -173,7 +173,13 @@ data class LinkedFolder(
 
 /** 0.16.0 (D205): a picture of a linked folder as last seen there. */
 @Serializable
-data class RememberedImage(val uri: String, val name: String = "", val modified: Long = 0)
+data class RememberedImage(
+    val uri: String,
+    val name: String = "",
+    val modified: Long = 0,
+    /** 0.21.0: its main colour, worked out from its thumbnail, so the Slices picker can filter folders by colour too. */
+    val colour: Int? = null,
+)
 
 /** 0.16.0 (D205): what reading a linked folder gave: its pictures, or why it could not be read (the Vault paused, access gone). */
 data class FolderRead(val images: List<FolderImage>, val unreachable: Boolean = false, val reason: String? = null)
@@ -795,6 +801,39 @@ class WallpaperLibrary(
     fun setFolderDeep(uri: String, deep: Boolean) =
         store.update { s -> s.copy(folders = s.folders.map { if (it.uri == uri) it.copy(deep = deep) else it }) }
 
+    private class Failure(val at: Long, val reason: String?)
+
+    /** Folders that could not be read, when and why. */
+    private val failed = java.util.concurrent.ConcurrentHashMap<String, Failure>()
+
+    /**
+     * 0.21.0: reads [folders] again for a strip that shows their remembered pictures. One that could not be read is left
+     * alone for [RETRY_FOLDER_MS]; opening the folder itself in the library still tries at once.
+     */
+    suspend fun refreshFolders(folders: List<LinkedFolder>) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        for (folder in folders) {
+            val at = failed[folder.uri]?.at
+            if (at == null || now - at > RETRY_FOLDER_MS) readFolder(folder)
+        }
+        describeFolders()
+    }
+
+    /** The main colour of the folders' remembered pictures that have none yet, from their thumbnails, off the main thread. */
+    private suspend fun describeFolders() = withContext(Dispatchers.Default) {
+        val missing = store.get().folders.flatMap { it.newest }.filter { it.colour == null }.distinctBy { it.uri }
+        if (missing.isEmpty()) return@withContext
+        val found = HashMap<String, Int>()
+        for (image in missing) {
+            val thumb = runCatching { thumbnail(Uri.parse(image.uri)) }.getOrNull()?.asAndroidBitmap() ?: continue
+            found[image.uri] = runCatching { android.app.WallpaperColors.fromBitmap(thumb).primaryColor.toArgb() }.getOrNull() ?: continue
+        }
+        if (found.isEmpty()) return@withContext
+        store.update { s ->
+            s.copy(folders = s.folders.map { f -> f.copy(newest = f.newest.map { it.copy(colour = it.colour ?: found[it.uri]) }) })
+        }
+    }
+
     /** The pictures in a linked folder, newest first (an empty list when it cannot be read; see [readFolder]). */
     suspend fun folderImages(folder: LinkedFolder): List<FolderImage> = readFolder(folder).images
 
@@ -805,10 +844,19 @@ class WallpaperLibrary(
     suspend fun readFolder(folder: LinkedFolder): FolderRead {
         val result = readFolderNow(folder)
         if (result.unreachable) {
-            DebugLog.event("Wallpaper", "folder \"${folder.name}\" cannot be read (${if (folder.vault) "Liquid Vault" else "this phone"}): ${result.reason}")
+            // Said once per reason: a folder whose access is gone filled the log on every opening of a picker.
+            val said = failed.put(folder.uri, Failure(android.os.SystemClock.elapsedRealtime(), result.reason))
+            if (said?.reason != result.reason) {
+                DebugLog.event("Wallpaper", "folder \"${folder.name}\" cannot be read (${if (folder.vault) "Liquid Vault" else "this phone"}): ${result.reason}")
+            }
             return FolderRead(emptyList(), unreachable = true, reason = result.reason)
         }
-        val newest = result.images.take(REMEMBERED).map { RememberedImage(it.uri.toString(), it.name, it.modified) }
+        failed.remove(folder.uri)
+        val known = folder.newest.associateBy { it.uri }
+        val newest = result.images.take(REMEMBERED).map { image ->
+            val before = known[image.uri.toString()]
+            RememberedImage(image.uri.toString(), image.name, image.modified, before?.colour?.takeIf { before.modified == image.modified })
+        }
         if (newest != folder.newest) {
             store.update { s -> s.copy(folders = s.folders.map { if (it.uri == folder.uri) it.copy(newest = newest) else it }) }
         }
@@ -924,6 +972,7 @@ class WallpaperLibrary(
 
     private companion object {
         const val THUMB_PX = 280
+        private const val RETRY_FOLDER_MS = 10 * 60_000L
         const val MAX_FOLDER_DEPTH = 6
         const val MAX_FOLDER_IMAGES = 3000
 

@@ -37,7 +37,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -62,6 +61,7 @@ import dev.liquid.launcher.core.settings.StringListSetting
 import dev.liquid.launcher.core.settings.TextSetting
 import dev.liquid.launcher.core.settings.observe
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /** Renders any setting from the registry. Long-press offers "reset to default". */
 @Composable
@@ -182,8 +182,8 @@ private fun RowFrame(
     val accent = screenAccent()
     val ink = if (darkSettings()) accent else androidx.compose.ui.graphics.lerp(accent, androidx.compose.ui.graphics.Color.Black, 0.3f)
 
-    // 0.15.0 (D191): WM Keyboard's option row: the title with a "?" that explains it, the value on the right, the
-    // summary under it, and its control (a switch, a slider, chips); on its own card or its group's.
+    // 0.15.0 (D191): WM Keyboard's option row: the title, the value on the right, the summary under it
+    // (0.21.0: what else there is to say is in the hold menu; every row had an "i"), and its control (a switch, a slider, chips); on its own card or its group's.
     Box(Modifier.loneCard()) {
         Column(
             Modifier
@@ -212,22 +212,6 @@ private fun RowFrame(
                                 Modifier
                                     .size(7.dp)
                                     .background(accent, CircleShape)
-                            )
-                        }
-                        // What it does, where it lives and what it needs, one tap away (it was only in the hold menu).
-                        Box(
-                            Modifier
-                                .padding(start = 4.dp)
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .clickable { explain = true },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            dev.liquid.launcher.core.designsystem.LauncherIcon(
-                                dev.liquid.launcher.core.designsystem.LauncherIcons.Info,
-                                contentDescription = "Explain",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                size = 17.dp,
                             )
                         }
                     }
@@ -401,33 +385,63 @@ private fun ChoiceRow(setting: ChoiceSetting, store: SettingsStore) {
         RowFrame(setting, store, valueText = null, onClick = {}, below = { ChoiceChips(setting, value) { store.set(setting, it) } })
         return
     }
-    RowFrame(setting, store, valueText = setting.labelOf(value), onClick = { open = true })
-    if (open) {
-        AlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text(setting.title) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    setting.options.forEach { (optionValue, label) ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    store.set(setting, optionValue)
-                                    open = false
-                                }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = optionValue == value, onClick = null)
-                            Spacer(Modifier.width(12.dp))
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } },
+    RowFrame(setting, store, valueText = setting.labelOf(value).substringBefore(": "), onClick = { open = true })
+    if (open) ChoiceSheet(setting, value, onDismiss = { open = false }) { store.set(setting, it) }
+}
+
+/**
+ * 0.21.0 (D244): a long choice opens a sheet from the bottom, within the thumb's reach: each option's name, and under it what
+ * it does; the one in use in the place's hue. It was a dialog of round buttons with name and explanation run together.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ChoiceSheet(setting: ChoiceSetting, value: String, onDismiss: () -> Unit, choose: (String) -> Unit) {
+    val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val accent = screenAccent()
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state) {
+        ChoiceList(setting, value, accent) {
+            choose(it)
+            scope.launch { state.hide() }.invokeOnCompletion { onDismiss() }
+        }
+    }
+}
+
+@Composable
+internal fun ChoiceList(setting: ChoiceSetting, value: String, accent: androidx.compose.ui.graphics.Color, choose: (String) -> Unit) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+        Text(
+            setting.title,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
+            modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 12.dp),
         )
+        setting.options.forEach { (option, label) ->
+            val on = option == value
+            val name = label.substringBefore(": ")
+            val about = label.substringAfter(": ", "").replaceFirstChar { it.uppercase() }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (on) accent.copy(alpha = if (darkSettings()) 0.24f else 0.15f) else androidx.compose.ui.graphics.Color.Transparent)
+                    .clickable(role = androidx.compose.ui.semantics.Role.RadioButton) { choose(option) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
+                    if (about.isNotEmpty()) Text(about, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (on) {
+                    Spacer(Modifier.width(12.dp))
+                    dev.liquid.launcher.core.designsystem.LauncherIcon(
+                        dev.liquid.launcher.core.designsystem.LauncherIcons.Check, contentDescription = "In use",
+                        tint = if (darkSettings()) accent else androidx.compose.ui.graphics.lerp(accent, androidx.compose.ui.graphics.Color.Black, 0.3f),
+                    )
+                }
+            }
+        }
     }
 }
 

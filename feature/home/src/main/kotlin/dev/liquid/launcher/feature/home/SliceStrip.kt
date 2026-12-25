@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -19,7 +20,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
@@ -200,6 +204,7 @@ internal fun SliceStrip(
             val d = i - x
             return d - n * (d / n).roundToInt()
         }
+        val mesh = remember { SliceMesh() }
         Canvas(
             Modifier
                 .fillMaxSize()
@@ -264,6 +269,7 @@ internal fun SliceStrip(
                 },
         ) {
             if (n == 0) return@Canvas
+            val canvas = drawContext.canvas.nativeCanvas
             val cx = w / 2f + offsetX
             val cy0 = h * sizes.centreY.coerceIn(0.1f, 0.9f)
             val halfView = w / 2f
@@ -287,56 +293,32 @@ internal fun SliceStrip(
                 if (opacity <= 0.01f || itemX + sw < -sw || itemX - sw > w + sw) continue
                 val hw = sw / 2f
                 val hh = sliceH / 2f * roll
-                // The outline: a parallelogram (top leaning right by skew/2, bottom left), its ends bent with speed.
-                val path = Path()
-                val steps = 8
                 val shift = bendPx * hw * 0.5f
-                fun edgeX(side: Float, yn: Float): Float = itemX + side * hw - yn * skew / 2f + shift * yn * yn
-                for (s in 0..steps) {
-                    val yn = -1f + 2f * s / steps
-                    val px = edgeX(-1f, yn)
-                    val py = cy + yn * hh
-                    if (s == 0) path.moveTo(px, py) else path.lineTo(px, py)
-                }
-                for (s in steps downTo 0) {
-                    val yn = -1f + 2f * s / steps
-                    path.lineTo(edgeX(1f, yn), cy + yn * hh)
-                }
-                path.close()
+                // The outline: a parallelogram (top leaning right by skew/2, bottom left), its ends bent with speed.
+                val shape = SliceShape(itemX, cy, hw, hh, skew, shift)
                 val current = abs(d) < 0.5f
-                // skwd's shadow under each slice, darker under the focused one.
-                translate(if (current) 4f else 2f, if (current) 10f else 5f) {
-                    drawPath(path, Color.Black.copy(alpha = (if (current) 0.5f else 0.3f) * opacity))
-                }
+                // skwd's shadow under each slice, darker under the focused one, soft at its edge.
+                mesh.shadow(canvas, shape, if (current) 4f else 2f, if (current) 12f else 6f, (if (current) 14 else 8).dp.toPx(), (if (current) 0.5f else 0.32f) * opacity)
                 val boxW = expanded + abs(skew) + abs(shift) * 2f
-                val boxH = sliceH
-                clipPath(path) {
-                    val img = picture(i)
-                    if (img == null || img.width <= 0 || img.height <= 0) {
-                        drawRect(Color(0xFF1B1E24).copy(alpha = opacity), Offset(itemX - boxW, cy - boxH), Size(boxW * 2f, boxH * 2f))
-                    } else {
-                        // Cover-crop to the open slice's box, the picture shifted against the slice's place (±12 %).
-                        val scale = max(boxW / img.width, boxH / img.height)
-                        val srcW = (boxW / scale).coerceAtMost(img.width.toFloat())
-                        val srcH = (boxH / scale).coerceAtMost(img.height.toFloat())
-                        val position = ((itemX - cx) / (halfView * 1.2f)).coerceIn(-1f, 1f)
-                        val left = ((img.width - srcW) / 2f - position * 0.12f * img.width).coerceIn(0f, max(0f, img.width - srcW))
-                        val top = ((img.height - srcH) / 2f).coerceAtLeast(0f)
-                        drawImage(
-                            img,
-                            srcOffset = IntOffset(left.roundToInt(), top.roundToInt()),
-                            srcSize = IntSize(srcW.roundToInt().coerceIn(1, img.width), srcH.roundToInt().coerceIn(1, img.height)),
-                            dstOffset = IntOffset((itemX - boxW / 2f).roundToInt(), (cy - boxH / 2f).roundToInt()),
-                            dstSize = IntSize(boxW.roundToInt().coerceAtLeast(1), boxH.roundToInt().coerceAtLeast(1)),
-                            alpha = opacity,
-                        )
-                    }
-                    // skwd dims the slices that are not focused (tint 0.4 · (1 − selection)).
-                    drawRect(Color.Black.copy(alpha = 0.4f * (1f - focus) * opacity), Offset(itemX - boxW, cy - boxH), Size(boxW * 2f, boxH * 2f))
+                val img = picture(i)
+                // skwd dims the slices that are not focused (tint 0.4 · (1 − selection)).
+                val light = 1f - 0.4f * (1f - focus)
+                if (img == null || img.width <= 0 || img.height <= 0) {
+                    mesh.plain(canvas, shape, 0xFF1B1E24.toInt(), light, opacity)
+                } else {
+                    // Cover-crop to the open slice's box, the picture shifted against the slice's place (±12 %).
+                    val scale = max(boxW / img.width, sliceH / img.height)
+                    val position = ((itemX - cx) / (halfView * 1.2f)).coerceIn(-1f, 1f)
+                    val srcW = (boxW / scale).coerceAtMost(img.width.toFloat())
+                    val srcH = (sliceH / scale).coerceAtMost(img.height.toFloat())
+                    val left = ((img.width - srcW) / 2f - position * 0.12f * img.width).coerceIn(0f, max(0f, img.width - srcW))
+                    val top = ((img.height - srcH) / 2f).coerceAtLeast(0f)
+                    // Where the picture's pixel (left, top) lands: the corner of the box around the slice.
+                    mesh.picture(canvas, shape, img, itemX - boxW / 2f, cy - sliceH / 2f, left, top, 1f / scale, light, opacity)
                 }
                 // The border: dark on the others, the accent on the focused one (skwd: primary, 1 + 2·selection px).
                 val border = androidx.compose.ui.graphics.lerp(Color.Black.copy(alpha = 0.6f), accent, focus)
-                drawPath(path, border.copy(alpha = border.alpha * opacity), style = Stroke(width = (1f + 2f * focus) * 1.dp.toPx()))
+                mesh.border(canvas, shape, (1f + 2f * focus) * 1.dp.toPx(), border.copy(alpha = border.alpha * opacity).toArgb())
             }
         }
     }
@@ -344,3 +326,120 @@ internal fun SliceStrip(
 
 /** The index of the slice in the centre, wrapped into 0 until [n]. */
 internal fun SliceCamera.centred(n: Int): Int = if (n == 0) 0 else ((x.roundToInt() % n) + n) % n
+
+/** The outline of one slice: [x], [y] its middle, [hw] and [hh] half its size, leaning by [skew], bent by [shift]. */
+internal class SliceShape(val x: Float, val y: Float, val hw: Float, val hh: Float, val skew: Float, val shift: Float) {
+    /** The edge at [yn] (−1 top … 1 bottom), on the left ([side] −1) or the right (1). */
+    fun edge(side: Float, yn: Float): Float = x + side * hw - yn * skew / 2f + shift * yn * yn
+}
+
+/**
+ * 0.21.0 (D243): slices as small textured meshes. Each was a picture clipped to a bent path, then dimmed, shaded and
+ * outlined: twelve soft clips a frame, which the phone's GPU works out as masks (12 to 23 ms a frame, and 13 to 19 ms
+ * to send them). A mesh is a few dozen corners and one read of the picture; its outermost corners fade to nothing, which is
+ * the smooth edge.
+ */
+internal class SliceMesh {
+    private val rows = 9
+    private val xy = FloatArray(rows * 4 * 2 + 64)
+    private val uv = FloatArray(xy.size)
+    private val argb = IntArray(xy.size / 2)
+    private val index = ShortArray((rows - 1) * 3 * 6).also { out ->
+        var k = 0
+        for (r in 0 until rows - 1) for (c in 0..2) {
+            val a = (r * 4 + c).toShort()
+            val b = (r * 4 + c + 1).toShort()
+            val d = ((r + 1) * 4 + c).toShort()
+            val e = ((r + 1) * 4 + c + 1).toShort()
+            out[k++] = a; out[k++] = b; out[k++] = d; out[k++] = b; out[k++] = e; out[k++] = d
+        }
+    }
+    // White: a mesh without a picture is its corners' colours times this.
+    private val flat = android.graphics.Paint().apply { color = -1 }
+    private val paints = java.util.WeakHashMap<ImageBitmap, android.graphics.Paint>()
+
+    private fun paintOf(image: ImageBitmap) = paints.getOrPut(image) {
+        android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+            shader = android.graphics.BitmapShader(image.asAndroidBitmap(), android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+        }
+    }
+
+    /** Four corners a row: just outside (clear), the edge, the other edge, just outside. */
+    private fun lay(s: SliceShape, dx: Float, dy: Float, grow: Float, soft: Float, inner: Int, capped: Boolean) {
+        for (r in 0 until rows) {
+            val yn = -1f + 2f * r / (rows - 1)
+            val y = s.y + dy + yn * (s.hh + grow)
+            val left = s.edge(-1f, yn) + dx - grow
+            val right = s.edge(1f, yn) + dx + grow
+            val at = r * 8
+            xy[at] = left - soft; xy[at + 1] = y
+            xy[at + 2] = left; xy[at + 3] = y
+            xy[at + 4] = right; xy[at + 5] = y
+            xy[at + 6] = right + soft; xy[at + 7] = y
+            // A soft shadow is clear along its top and bottom too.
+            val solid = if (capped && (r == 0 || r == rows - 1)) 0 else inner
+            argb[r * 4] = 0; argb[r * 4 + 1] = solid; argb[r * 4 + 2] = solid; argb[r * 4 + 3] = 0
+        }
+    }
+
+    private fun draw(canvas: android.graphics.Canvas, paint: android.graphics.Paint, textured: Boolean) = canvas.drawVertices(
+        android.graphics.Canvas.VertexMode.TRIANGLES, rows * 8, xy, 0, if (textured) uv else null, 0, argb, 0, index, 0, index.size, paint,
+    )
+
+    fun shadow(canvas: android.graphics.Canvas, s: SliceShape, dx: Float, dy: Float, soft: Float, alpha: Float) {
+        lay(s, dx, dy, soft * 0.4f, soft, tone(0f, alpha), capped = true)
+        draw(canvas, flat, textured = false)
+    }
+
+    fun plain(canvas: android.graphics.Canvas, s: SliceShape, colour: Int, light: Float, alpha: Float) {
+        val c = ((255 * alpha).toInt() shl 24) or (((colour shr 16 and 0xFF) * light).toInt() shl 16) or (((colour shr 8 and 0xFF) * light).toInt() shl 8) or ((colour and 0xFF) * light).toInt()
+        lay(s, 0f, 0f, 0f, 1.2f, c, capped = false)
+        draw(canvas, flat, textured = false)
+    }
+
+    fun picture(canvas: android.graphics.Canvas, s: SliceShape, image: ImageBitmap, boxX: Float, boxY: Float, left: Float, top: Float, perPixel: Float, light: Float, alpha: Float) {
+        lay(s, 0f, 0f, 0f, 1.2f, tone(light, alpha), capped = false)
+        for (i in 0 until rows * 4) {
+            uv[i * 2] = left + (xy[i * 2] - boxX) * perPixel
+            uv[i * 2 + 1] = top + (xy[i * 2 + 1] - boxY) * perPixel
+        }
+        draw(canvas, paintOf(image), textured = true)
+    }
+
+    private val lineIndex = ShortArray((rows - 1) * 6)
+    private val edge = FloatArray(rows * 2 * 2)
+    private val ink = IntArray(rows * 2)
+
+    fun border(canvas: android.graphics.Canvas, s: SliceShape, width: Float, colour: Int) {
+        if (lineIndex[1].toInt() == 0) {
+            var k = 0
+            for (r in 0 until rows - 1) {
+                val a = r * 2
+                for (v in intArrayOf(a, a + 1, a + 2, a + 1, a + 3, a + 2)) lineIndex[k++] = v.toShort()
+            }
+        }
+        ink.fill(colour)
+        val half = width / 2f
+        for (side in floatArrayOf(-1f, 1f)) {
+            for (r in 0 until rows) {
+                val yn = -1f + 2f * r / (rows - 1)
+                val x = s.edge(side, yn)
+                val y = s.y + yn * (s.hh + half)
+                edge[r * 4] = x - half; edge[r * 4 + 1] = y
+                edge[r * 4 + 2] = x + half; edge[r * 4 + 3] = y
+            }
+            canvas.drawVertices(android.graphics.Canvas.VertexMode.TRIANGLES, rows * 4, edge, 0, null, 0, ink, 0, lineIndex, 0, lineIndex.size, flat)
+        }
+        flat.color = colour
+        for (yn in floatArrayOf(-1f, 1f)) {
+            val y = s.y + yn * s.hh
+            canvas.drawRect(s.edge(-1f, yn), y - half, s.edge(1f, yn), y + half, flat)
+        }
+        flat.color = -1
+    }
+
+    private fun tone(light: Float, alpha: Float): Int {
+        val v = (255 * light.coerceIn(0f, 1f)).toInt()
+        return ((255 * alpha.coerceIn(0f, 1f)).toInt() shl 24) or (v shl 16) or (v shl 8) or v
+    }
+}

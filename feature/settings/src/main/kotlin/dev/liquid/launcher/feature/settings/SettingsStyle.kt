@@ -104,7 +104,9 @@ internal fun surfaceIcon(id: String, entry: SettingsEntry): Int = when (id) {
     "glass" -> LauncherIcons.Layers
     "buttons" -> LauncherIcons.Tune
     "wallpaper" -> LauncherIcons.Image
+    "transitions" -> LauncherIcons.Layers
     "layouts" -> LauncherIcons.Pages
+    "magic" -> LauncherIcons.Star
     "motion" -> LauncherIcons.Sparkle
     "effects" -> LauncherIcons.Sparkle
     "moving" -> LauncherIcons.Shuffle

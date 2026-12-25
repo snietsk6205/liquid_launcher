@@ -165,11 +165,13 @@ internal object RestartTimer {
 
     /**
      * Saves everything, plans the wake-up and ends the process. [reason] goes to the log, before and after. [byHand]
-     * (Restart now): the screen is on, as you are looking at it; only something open or moving calls it off.
+     * (Restart now): the screen is on, as you are looking at it; what is open is closed first; only something still moving calls it off.
      */
     fun restart(app: LauncherApp, reason: String, byHand: Boolean = false) {
         if (restarting) return
         restarting = true
+        // 0.21.0: asked by hand, it closes what is open, as Home does; it was called off without a word when, say, editing was on.
+        if (byHand) RestartGate.close?.invoke()
         DebugLog.event("Restart", "restart: $reason; saving the data, the settings and the log first")
         app.appScope.launch {
             try {

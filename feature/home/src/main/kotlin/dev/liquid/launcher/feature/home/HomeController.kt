@@ -24,7 +24,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.ensureActive
 import dev.liquid.launcher.core.common.DebugLog
 import dev.liquid.launcher.core.data.AppEntry
 import dev.liquid.launcher.core.data.AppRef
@@ -1568,6 +1571,58 @@ class HomeController(
     /** The picture of the screen before a change, fading out over the new screen; null when no change is running. */
     var transitionShot by mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
     val transitionProgress = Animatable(0f)
+
+    /**
+     * 0.21.0 (D240): draws a change made of both screens' pictures (canvas, width, height, progress) in place of the home
+     * screen, which waits undrawn below; null when no such change is running.
+     */
+    internal var transitionScene by mutableStateOf<((android.graphics.Canvas, Float, Float, Float) -> Unit)?>(null)
+
+    /** 0.21.0: the new screen's picture is being taken; the old one's is drawn over it, so none of it shows. */
+    internal var capturingNext by mutableStateOf(false)
+    private var skipping: kotlinx.coroutines.Job? = null
+
+    /** 0.21.0: a tap while a scene plays runs it to its end at once. */
+    internal fun skipTransition() {
+        if (transitionScene == null || skipping?.isActive == true) return
+        skipping = scope.launch { transitionProgress.animateTo(1f, androidx.compose.animation.core.tween(MotionScale.ms(260))) }
+    }
+
+    /**
+     * Takes the picture of the new screen and makes the scene of [style] from it and [shot]; null: no scene (another kind
+     * of style, or a picture that could not be taken), and the change plays as Liquid over the live screen.
+     */
+    private suspend fun makeScene(style: String, shot: androidx.compose.ui.graphics.ImageBitmap): ((android.graphics.Canvas, Float, Float, Float) -> Unit)? {
+        if (style !in WallpaperTransitions.scenes) return null
+        capturingNext = true
+        val next = try {
+            runCatching { captureHome?.invoke() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+        } finally {
+            capturingNext = false
+        } ?: return null
+        val old = shot.asAndroidBitmap()
+        val new = next.asAndroidBitmap()
+        return runCatching {
+            if (style == "sand") {
+                val pattern = data.settings.get(LauncherSettings.WallpaperSandPattern)
+                val sand = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { SandScene(old, new, pattern, screenWidth, screenHeight) }
+                return@runCatching { canvas: android.graphics.Canvas, _: Float, _: Float, p: Float -> sand.draw(canvas, p) }
+            }
+            // The wall hangs up to nine other pictures of the library, favourites first.
+            val wall = if (style != "wall") emptyList() else {
+                val library = data.wallpapers.get()
+                val all = dev.liquid.launcher.core.data.WallpaperLibraryOps.all(library).filter { it.id != library.current }.shuffled().sortedByDescending { it.favourite }
+                all.take(9).mapNotNull { data.wallpapers.thumbnail(it)?.asAndroidBitmap() }
+            }
+            val density = context.resources.displayMetrics.density
+            val scene = TransitionScene(style, old, new, HomeTheme.accent.toArgb(), transitionOrigin?.let { it.x to it.y }, wall)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { scene.prepare() }
+            return@runCatching { canvas: android.graphics.Canvas, w: Float, h: Float, p: Float -> scene.draw(canvas, w, h, density, p) }
+        }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            dev.liquid.launcher.core.common.DebugLog.error("Wallpaper", "transition \"$style\" could not be made: $it")
+        }.getOrNull()
+    }
     private var transitionJob: kotlinx.coroutines.Job? = null
     private var switchWatch: SwitchWatch? = null
 
@@ -1643,7 +1698,8 @@ class HomeController(
                     return@launch
                 }
                 watch.mark("ready")
-                val style = style ?: data.settings.get(LauncherSettings.WallpaperTransition)
+                // 0.21.0: "Surprise me" picks one now.
+                val style = WallpaperTransitions.resolve(style ?: data.settings.get(LauncherSettings.WallpaperTransition))
                 transitionStyle = style
                 // 0.16.0: the liquid wipe grows out of the pill.
                 if (style == "pill") transitionOrigin = pillBounds?.center
@@ -1660,18 +1716,33 @@ class HomeController(
                     // The first frame with the new screen (under the old one's picture while the transition plays).
                     androidx.compose.runtime.withFrameNanos { }
                     watch.mark("on screen")
-                    watch.phase = "the transition"
                     if (shot != null) {
-                        transitionProgress.animateTo(
-                            1f,
-                            androidx.compose.animation.core.tween(
-                                MotionScale.ms((data.settings.get(LauncherSettings.WallpaperTransitionMs) * WallpaperTransitions.lengthFactor(style) * lengthScale).toInt()),
-                                easing = WallpaperTransitions.easing(style),
-                            ),
-                        )
+                        watch.phase = "the new screen's picture"
+                        val scene = makeScene(style, shot)
+                        transitionScene = scene
+                        // A scene that could not be made plays as Liquid.
+                        val plays = if (scene == null && style in WallpaperTransitions.scenes) "liquid" else style
+                        transitionStyle = plays
+                        watch.phase = "the transition"
+                        skipping = null
+                        try {
+                            transitionProgress.animateTo(
+                                1f,
+                                androidx.compose.animation.core.tween(
+                                    MotionScale.ms((data.settings.get(LauncherSettings.WallpaperTransitionMs) * WallpaperTransitions.lengthFactor(plays) * lengthScale).toInt()),
+                                    easing = WallpaperTransitions.easing(plays),
+                                ),
+                            )
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            // Skipped by a tap: the rest runs there, then this goes on; anything else ends the change.
+                            val skip = skipping ?: throw e
+                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                            skip.join()
+                        }
                         watch.mark("transition done")
                     }
                 } finally {
+                    transitionScene = null
                     transitionShot = null
                     transitionOrigin = null
                 }
@@ -1688,6 +1759,14 @@ class HomeController(
             }
         }
     }
+
+    /** 0.21.0: plays the wallpaper's transition over the home screen as it is, back onto itself. */
+    fun tryTransition(style: String? = null) = changeScreen(
+        prepare = { kotlinx.coroutines.delay(500); Unit },
+        commit = { },
+        what = "transition ${style ?: "picked"} tried",
+        style = style,
+    )
 
     /** A saved layout's wallpaper and its colours, worked out before switching so they arrive with the icons. */
     private class LayoutSwitch(
@@ -2265,41 +2344,37 @@ class HomeController(
 
     /** 0 by day, 1 at wind-down (D4): how much colour the wallpaper (and so the glass) loses. Eased in and out. */
     val windDown = Animatable(0f)
-    private var windDownMatrix: Pair<Float, androidx.compose.ui.graphics.ColorFilter?> = 0f to null
 
     /** The wallpaper's colour filter now, or null at full colour. Read while drawing. */
     /** W8 (P8): the wallpaper's colour filter: the evening's wind-down and the picture's own saturation (1 = as it is). */
     fun wallpaperFilter(saturation: Float): androidx.compose.ui.graphics.ColorFilter? {
-        if (kotlin.math.abs(saturation - 1f) < 0.01f) return windDownFilter()
         val w = windDown.value
-        val cached = pictureMatrix
-        if (cached.first == w && cached.second == saturation) return cached.third
-        val matrix = androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(saturation * (1f - 0.68f * w)) }
+        val light = sun
+        if (w <= 0.001f && kotlin.math.abs(saturation - 1f) < 0.01f && light.plain) return null
+        val key = listOf(w, saturation, light)
+        if (pictureMatrix.first == key) return pictureMatrix.second
+        // Wind-down: a touch darker too, evening light.
         val dim = 1f - 0.12f * w
-        if (w > 0.001f) {
-            matrix.timesAssign(androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(dim, 0f, 0f, 0f, 0f, 0f, dim, 0f, 0f, 0f, 0f, 0f, dim, 0f, 0f, 0f, 0f, 0f, 1f, 0f)))
-        }
+        val matrix = androidx.compose.ui.graphics.ColorMatrix(
+            floatArrayOf(dim * light.r, 0f, 0f, 0f, 0f, 0f, dim * light.g, 0f, 0f, 0f, 0f, 0f, dim * light.b, 0f, 0f, 0f, 0f, 0f, 1f, 0f),
+        )
+        matrix.timesAssign(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(saturation * light.saturation * (1f - 0.68f * w)) })
         val filter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(matrix)
-        pictureMatrix = Triple(w, saturation, filter)
+        pictureMatrix = key to filter
         return filter
     }
 
-    private var pictureMatrix: Triple<Float, Float, androidx.compose.ui.graphics.ColorFilter?> = Triple(-1f, -1f, null)
+    private var pictureMatrix: Pair<List<Any>, androidx.compose.ui.graphics.ColorFilter?> = emptyList<Any>() to null
 
-    fun windDownFilter(): androidx.compose.ui.graphics.ColorFilter? {
-        val w = windDown.value
-        if (w <= 0.001f) return null
-        val cached = windDownMatrix
-        if (cached.first == w) return cached.second
-        val matrix = androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(1f - 0.68f * w) }
-        // A touch darker too: evening light.
-        val dim = 1f - 0.12f * w
-        val scale = androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(dim, 0f, 0f, 0f, 0f, 0f, dim, 0f, 0f, 0f, 0f, 0f, dim, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
-        matrix.timesAssign(scale)
-        val filter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(matrix)
-        windDownMatrix = w to filter
-        return filter
-    }
+    /** 0.21.0 (D245): the light of the hour on the wallpaper (Settings › Magic); as it is while that is off. */
+    internal var sun by mutableStateOf(SunGrade.Day)
+
+    /** 0.21.0 (D245): how far the phone is tipped, for the depth of the wallpaper and the icons. */
+    internal val tilt = TiltDepth()
+
+    /** 0.21.0 (D245): the icons' flight in after an unlock: ms into it (negative: none), and its motion. */
+    internal var arrival: androidx.compose.runtime.MutableFloatState = androidx.compose.runtime.mutableFloatStateOf(-1f)
+    internal var arrivalStyle = ArrivalMotion.OFF
 
     /** The app last opened from the launcher, until the launcher comes back (its icon lands then; 0.9.4). */
     var lastLaunchKey: String? = null
@@ -3008,4 +3083,8 @@ class HomeCallbacks(
 object RestartGate {
     @Volatile
     var busy: (() -> String?)? = null
+
+    /** 0.21.0: closes whatever is open, editing too, for a restart asked by hand. Main thread. */
+    @Volatile
+    var close: (() -> Unit)? = null
 }
