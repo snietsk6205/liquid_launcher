@@ -1549,16 +1549,21 @@ done
 tap_text 11b-lib "All" exact || true
 wait_screen 11b-all "Wallpaper 16" 6 || true
 # Down to the end of the list: two slow drags, so it moves as far as the finger and no further.
-POS=$(python3 ci/find_text.py "$OUT/11b-all.xml" "Wallpaper 5" bounds) || POS=""
-if [ -n "$POS" ]; then
-  set -- $POS
-  X=$(( ($1 + $3) / 2 )); Y1=$(( $4 - 10 )); Y0=$(( $2 - ($4 - $2) - 40 ))
-  [ "$Y0" -lt 100 ] && Y0=100
-  adb shell input swipe "$X" "$Y1" "$X" "$Y0" 900
-  sleep 0.6
-  adb shell input swipe "$X" "$Y1" "$X" "$Y0" 900
-fi
-wait_screen 11b-down "Wallpaper 16" 6 || true
+# Run 51698278983: a slow emulator dropped both drags and the list stood still; then once more, from where it is.
+for try in 1 2; do
+  POS=$(python3 ci/find_text.py "$OUT/11b-all.xml" "Wallpaper 5" bounds) || POS=""
+  if [ -n "$POS" ]; then
+    set -- $POS
+    X=$(( ($1 + $3) / 2 )); Y1=$(( $4 - 10 )); Y0=$(( $2 - ($4 - $2) - 40 ))
+    [ "$Y0" -lt 100 ] && Y0=100
+    adb shell input swipe "$X" "$Y1" "$X" "$Y0" 900
+    sleep 0.6
+    adb shell input swipe "$X" "$Y1" "$X" "$Y0" 900
+  fi
+  wait_screen 11b-down "Wallpaper 16" 6 || true
+  if on_screen 11b-down "Wallpaper 16"; then break; fi
+  note "the library's list did not move to its end (try $try)"
+done
 peek 11b-down
 # Several at once: Select, one picture, Favourite, Done.
 if tap_text 11b-down "Select" exact; then
@@ -1968,9 +1973,12 @@ clear_anr
 local style
 for style in inkwell guides wall slatturn arcade cutout relay heart sand; do
   adb shell am start -n "$HOME_ACTIVITY" --es dev.liquid.launcher.OPEN "tryTransition:$style" >/dev/null 2>&1
-  sleep 2
+  if [ "$style" = sand ]; then sleep 0.9; else sleep 2; fi
   adb exec-out screencap -p > "$OUT/15b-$style.png" 2>/dev/null || true
-  adb exec-out screencap -p > "$OUT/15b-$style-2.png" 2>/dev/null || true
+  # Sand is a second long here: several in a row, or its grains are missed.
+  if [ "$style" = sand ]; then for i in 3 4 5 6; do adb exec-out screencap -p > "$OUT/15b-sand-$i.png" 2>/dev/null || true; done; else
+    adb exec-out screencap -p > "$OUT/15b-$style-2.png" 2>/dev/null || true
+  fi
   wait_log "Wallpaper switch (transition $style tried)" 12
   if grep -q "Wallpaper switch (transition $style tried)" "$LOG" && ! grep -q "transition \"$style\" could not be made" "$LOG"; then
     pass "transition $style plays to its end"
